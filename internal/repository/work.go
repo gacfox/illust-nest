@@ -2,6 +2,7 @@ package repository
 
 import (
 	"illust-nest/internal/model"
+	"strings"
 
 	"gorm.io/gorm"
 )
@@ -66,6 +67,15 @@ func (r *WorkRepository) FindByID(id uint, fullDetails bool) (*model.Work, error
 	return &work, nil
 }
 
+// 排序字段白名单：防止 ORDER BY 注入，非法输入回退默认排序
+var allowedWorkSortColumns = map[string]bool{
+	"created_at": true,
+	"updated_at": true,
+	"title":      true,
+	"rating":     true,
+	"id":         true,
+}
+
 func (r *WorkRepository) FindAll(params map[string]interface{}, page, pageSize int) ([]model.Work, int64, error) {
 	var works []model.Work
 	var total int64
@@ -103,12 +113,12 @@ func (r *WorkRepository) FindAll(params map[string]interface{}, page, pageSize i
 	}
 
 	sortBy := "created_at"
-	if s, ok := params["sort_by"].(string); ok && s != "" {
+	if s, ok := params["sort_by"].(string); ok && allowedWorkSortColumns[s] {
 		sortBy = s
 	}
 	sortOrder := "desc"
-	if s, ok := params["sort_order"].(string); ok && s != "" {
-		sortOrder = s
+	if s, ok := params["sort_order"].(string); ok && strings.EqualFold(s, "asc") {
+		sortOrder = "asc"
 	}
 	query = query.Order(sortBy + " " + sortOrder)
 
