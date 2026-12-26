@@ -5,7 +5,7 @@ import { AdminLayout } from "@/components/AdminLayout";
 import { tagService } from "@/services";
 import type { Tag } from "@/types/api";
 import { useAuthStore } from "@/stores";
-import { Search, Plus, X } from "lucide-react";
+import { Search, Plus, X, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -227,19 +227,25 @@ export function TagsPage() {
                         <div className="flex justify-end gap-2">
                           <Button
                             variant="outline"
-                            size="sm"
+                            size="icon"
+                            className="h-7 w-7"
+                            aria-label={t("common.edit")}
+                            title={t("common.edit")}
                             onClick={() => openEdit(tag)}
                           >
-                            {t("common.edit")}
+                            <Pencil className="h-3.5 w-3.5" />
                           </Button>
                           <AlertDialog>
                             <AlertDialogTrigger asChild>
                               <Button
                                 variant="destructive"
-                                size="sm"
+                                size="icon"
+                                className="h-7 w-7"
+                                aria-label={t("common.delete")}
+                                title={t("common.delete")}
                                 onClick={() => setDeleteTag(tag)}
                               >
-                                {t("common.delete")}
+                                <Trash2 className="h-3.5 w-3.5" />
                               </Button>
                             </AlertDialogTrigger>
                             <AlertDialogContent>
