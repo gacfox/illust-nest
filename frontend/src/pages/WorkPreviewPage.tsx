@@ -5,6 +5,8 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { AdminLayout } from "@/components/AdminLayout";
 import { AuthImage } from "@/components/AuthImage";
+import { ColorPickerPanel } from "@/components/ColorPickerPanel";
+import { rgbaToHsva, type HSVA } from "@/lib/color";
 import { collectionService, workService } from "@/services";
 import type { Collection, Image, ImageExifInfo, Tag, Work } from "@/types/api";
 import { useAuthStore } from "@/stores";
@@ -25,6 +27,7 @@ import {
   Download,
   FileSearch,
   Sparkles,
+  Pipette,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -166,6 +169,24 @@ export function WorkPreviewPage({
   const [activeExif, setActiveExif] = useState<ImageExifInfo | null>(null);
   const [exifCache, setExifCache] = useState<Record<number, ImageExifInfo>>({});
   const [aiMetadataPanelOpen, setAIMetadataPanelOpen] = useState(false);
+  const [colorPicking, setColorPicking] = useState(false);
+  const [colorPanelOpen, setColorPanelOpen] = useState(false);
+  const [pickedColor, setPickedColor] = useState<HSVA | null>(null);
+  const [pickedPixel, setPickedPixel] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
+  const colorPickingRef = useRef(false);
+  const colorPanelOpenRef = useRef(false);
+  const samplingCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    colorPickingRef.current = colorPicking;
+  }, [colorPicking]);
+
+  useEffect(() => {
+    colorPanelOpenRef.current = colorPanelOpen;
+  }, [colorPanelOpen]);
   const dragStart = useRef({ x: 0, y: 0 });
   const lightboxStageRef = useRef<HTMLDivElement | null>(null);
   const rafRef = useRef<number | null>(null);
@@ -482,6 +503,7 @@ export function WorkPreviewPage({
 
     setExifPanelOpen(true);
     setAIMetadataPanelOpen(false);
+    closeColorFeatures();
     setExifError("");
 
     const cached = exifCache[activeImage.id];
@@ -510,6 +532,48 @@ export function WorkPreviewPage({
     } finally {
       setExifLoading(false);
     }
+  };
+
+  const closeColorFeatures = () => {
+    setColorPicking(false);
+    setColorPanelOpen(false);
+  };
+
+  const handlePickColor = (clientX: number, clientY: number) => {
+    const img = lightboxImgRef.current;
+    if (!img || !img.naturalWidth || !img.naturalHeight) return;
+
+    const rect = img.getBoundingClientRect();
+    const nx = Math.floor(
+      ((clientX - rect.left) / rect.width) * img.naturalWidth,
+    );
+    const ny = Math.floor(
+      ((clientY - rect.top) / rect.height) * img.naturalHeight,
+    );
+    if (nx < 0 || ny < 0 || nx >= img.naturalWidth || ny >= img.naturalHeight) {
+      return;
+    }
+
+    let canvas = samplingCanvasRef.current;
+    if (!canvas) {
+      canvas = document.createElement("canvas");
+      samplingCanvasRef.current = canvas;
+    }
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return;
+    ctx.drawImage(img, 0, 0);
+    const data = ctx.getImageData(nx, ny, 1, 1).data;
+
+    setPickedColor(
+      rgbaToHsva({ r: data[0], g: data[1], b: data[2], a: data[3] / 255 }),
+    );
+    setPickedPixel({ x: nx, y: ny });
+    setColorPanelOpen(true);
+    setAIMetadataPanelOpen(false);
+    setExifPanelOpen(false);
+    setColorPicking(false);
   };
 
   const getMaxZoom = (metrics: LightboxImageMetrics | null) => {
@@ -659,12 +723,14 @@ export function WorkPreviewPage({
     resetTransform();
     setDragging(false);
     clearPointerState();
+    closeColorFeatures();
   };
 
   const goPrev = () => {
     setLightboxIndex((prev) => Math.max(prev - 1, 0));
     setExifPanelOpen(false);
     setAIMetadataPanelOpen(false);
+    closeColorFeatures();
     resetTransform();
   };
 
@@ -672,13 +738,24 @@ export function WorkPreviewPage({
     setLightboxIndex((prev) => Math.min(prev + 1, images.length - 1));
     setExifPanelOpen(false);
     setAIMetadataPanelOpen(false);
+    closeColorFeatures();
     resetTransform();
   };
 
   useEffect(() => {
     if (!lightboxOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeLightbox();
+      if (e.key === "Escape") {
+        if (colorPickingRef.current) {
+          setColorPicking(false);
+          return;
+        }
+        if (colorPanelOpenRef.current) {
+          setColorPanelOpen(false);
+          return;
+        }
+        closeLightbox();
+      }
       if (e.key === "ArrowLeft") goPrev();
       if (e.key === "ArrowRight") goNext();
     };
@@ -1143,12 +1220,24 @@ export function WorkPreviewPage({
         <div className="fixed inset-0 z-50 bg-black/80">
           <div className="absolute top-4 right-4 z-20 flex gap-2">
             <button
+              onClick={() => setColorPicking((prev) => !prev)}
+              className={[
+                "p-2 text-white rounded-md hover:bg-white/20",
+                colorPicking ? "bg-white/30" : "bg-white/10",
+              ].join(" ")}
+              aria-label={t("lightbox.colorPicker.pick")}
+              title={t("lightbox.colorPicker.pickHint")}
+            >
+              <Pipette className="h-4 w-4" />
+            </button>
+            <button
               onClick={() => {
                 if (!activeAIMetadata) {
                   return;
                 }
                 setAIMetadataPanelOpen((prev) => !prev);
                 setExifPanelOpen(false);
+                setColorPanelOpen(false);
               }}
               className="p-2 bg-white/10 text-white rounded-md hover:bg-white/20 disabled:opacity-40 disabled:cursor-not-allowed"
               aria-label={t("ariaLabels.viewAIMetadata")}
@@ -1394,10 +1483,15 @@ export function WorkPreviewPage({
           <div
             ref={lightboxStageRef}
             className="absolute inset-0 z-10 flex touch-none items-center justify-center"
+            style={{ cursor: colorPicking ? "crosshair" : undefined }}
             onDragStart={(e) => e.preventDefault()}
             onPointerDown={(e) => {
               e.preventDefault();
               if ((e.target as HTMLElement).tagName === "BUTTON") {
+                return;
+              }
+              if (colorPicking) {
+                handlePickColor(e.clientX, e.clientY);
                 return;
               }
               activePointersRef.current.set(e.pointerId, {
@@ -1524,6 +1618,14 @@ export function WorkPreviewPage({
           <div className="absolute bottom-4 left-4 z-20 rounded-md bg-black/60 px-2.5 py-1 text-xs text-white/85 tabular-nums select-none pointer-events-none">
             {Math.round(pixelScale * 100)}%
           </div>
+          {colorPanelOpen && pickedColor && (
+            <ColorPickerPanel
+              baseColor={pickedColor}
+              pixel={pickedPixel}
+              onChange={setPickedColor}
+              onClose={() => setColorPanelOpen(false)}
+            />
+          )}
         </div>
       )}
     </AdminLayout>
