@@ -20,6 +20,8 @@ import {
   BarChart3,
   Settings,
   ChevronLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
   Menu,
   UserCircle2,
   LogOut,
@@ -238,7 +240,12 @@ export function AdminLayout({
             collapsed ? "w-16" : "w-60",
           ].join(" ")}
         >
-          <div className="h-16 flex items-center justify-between px-4">
+          <div
+            className={[
+              "h-16 flex items-center px-4",
+              collapsed ? "justify-center px-0" : "justify-between",
+            ].join(" ")}
+          >
             <div className="flex items-center gap-2 overflow-hidden">
               <img
                 src="/logo.png"
@@ -247,19 +254,6 @@ export function AdminLayout({
               />
               {!collapsed && <span className="font-semibold">{siteTitle}</span>}
             </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setCollapsed(!collapsed)}
-              aria-label={t("sidebar.collapseMenu")}
-            >
-              <ChevronLeft
-                className={[
-                  "h-4 w-4 transition-transform",
-                  collapsed ? "rotate-180" : "",
-                ].join(" ")}
-              />
-            </Button>
           </div>
           <nav className="px-2 space-y-1">
             {navItems.map((item) => {
@@ -268,16 +262,20 @@ export function AdminLayout({
                 <NavLink
                   key={item.to}
                   to={item.to}
+                  title={collapsed ? item.label : undefined}
                   className={({ isActive }) =>
                     [
-                      "flex items-center gap-3 rounded-md px-3 py-2 text-sm",
+                      "flex items-center rounded-md text-sm",
+                      collapsed
+                        ? "mx-auto h-10 w-10 justify-center p-0"
+                        : "gap-3 px-3 py-2",
                       isActive
                         ? "bg-accent text-foreground"
                         : "text-muted-foreground hover:text-foreground hover:bg-accent",
                     ].join(" ")
                   }
                 >
-                  <Icon className="h-4 w-4 shrink-0" />
+                  <Icon className={collapsed ? "h-5 w-5 shrink-0" : "h-4 w-4 shrink-0"} />
                   {!collapsed && <span className="truncate">{item.label}</span>}
                 </NavLink>
               );
@@ -287,7 +285,26 @@ export function AdminLayout({
 
         <div className="flex-1 min-w-0">
           <header className="hidden lg:flex h-16 border-b border-border bg-card items-center justify-between px-6">
-            <Breadcrumbs items={breadcrumbs} />
+            <div className="flex items-center gap-3">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setCollapsed(!collapsed)}
+                aria-label={
+                  collapsed ? t("sidebar.openMenu") : t("sidebar.collapseMenu")
+                }
+                title={
+                  collapsed ? t("sidebar.openMenu") : t("sidebar.collapseMenu")
+                }
+              >
+                {collapsed ? (
+                  <PanelLeftOpen className="h-5 w-5" />
+                ) : (
+                  <PanelLeftClose className="h-5 w-5" />
+                )}
+              </Button>
+              <Breadcrumbs items={breadcrumbs} />
+            </div>
             <div className="flex items-center gap-3 text-sm">
               <Button
                 variant="ghost"
