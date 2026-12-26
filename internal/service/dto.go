@@ -22,6 +22,7 @@ type UserInfo struct {
 type SystemStatus struct {
 	Initialized          bool   `json:"initialized"`
 	PublicGalleryEnabled bool   `json:"public_gallery_enabled"`
+	APIDocsEnabled       bool   `json:"api_docs_enabled"`
 	SiteTitle            string `json:"site_title"`
 }
 
@@ -32,6 +33,7 @@ type InitRequest struct {
 
 type SystemSettings struct {
 	PublicGalleryEnabled bool   `json:"public_gallery_enabled"`
+	APIDocsEnabled       bool   `json:"api_docs_enabled"`
 	SiteTitle            string `json:"site_title"`
 	ImageMagickEnabled   bool   `json:"imagemagick_enabled"`
 	ImageMagickVersion   string `json:"imagemagick_version"`
@@ -97,7 +99,7 @@ type CreateWorkRequest struct {
 }
 
 type UpdateWorkRequest struct {
-	Title       string `json:"title" binding:"max=200"`
+	Title       string  `json:"title" binding:"max=200"`
 	Description *string `json:"description"`
 	Rating      int     `json:"rating" binding:"min=0,max=5"`
 	IsPublic    *bool   `json:"is_public"`

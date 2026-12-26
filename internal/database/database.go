@@ -89,6 +89,7 @@ func Init() error {
 func AutoMigrate() error {
 	return DB.AutoMigrate(
 		&model.User{},
+		&model.APIKey{},
 		&model.Setting{},
 		&model.Tag{},
 		&model.Work{},
@@ -121,6 +122,11 @@ func InitializeDefaultData() error {
 	}
 
 	if err := transaction.Create(&model.Setting{Key: "public_gallery_enabled", Value: "false"}).Error; err != nil {
+		transaction.Rollback()
+		return err
+	}
+
+	if err := transaction.Create(&model.Setting{Key: "api_docs_enabled", Value: "true"}).Error; err != nil {
 		transaction.Rollback()
 		return err
 	}
@@ -159,6 +165,7 @@ func InitializeDefaultData() error {
 func ensureOptionalSettings() error {
 	defaults := []model.Setting{
 		{Key: "public_gallery_enabled", Value: "false"},
+		{Key: "api_docs_enabled", Value: "true"},
 		{Key: "site_title", Value: "Illust Nest"},
 		{Key: "imagemagick_enabled", Value: "false"},
 		{Key: "imagemagick_version", Value: "v7"},

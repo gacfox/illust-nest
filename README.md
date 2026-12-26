@@ -9,6 +9,7 @@ A lightweight, self-hosted single-user illustration and photo gallery management
 ## Core Features
 
 - Authentication: Single admin user (JWT-based)
+- API Key Management & API Documentation: Create multiple named, permanent API keys for administrator-level resource API access, with last-used tracking, instant revocation, and built-in OpenAPI / Scalar documentation; full keys are shown only once and only hashes are stored on the server
 - Work Management: Image upload (multiple images per work), edit work info, Pixiv-like image preview, tags and ratings maintenance, duplicate image detection, statistics, original image download, EXIF viewing (JPG/TIFF supported)
 - Public Gallery: Configurable toggle, disabled by default. When enabled, anonymous access to `/public/works` to view public works
 - Batch Operations: Batch delete, batch set to public or private

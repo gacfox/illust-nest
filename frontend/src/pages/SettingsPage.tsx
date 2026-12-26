@@ -7,6 +7,7 @@ import { useAuthStore, useI18nStore, useSystemStore } from "@/stores";
 import type { SystemSettings } from "@/types/api";
 import { CircleHelp, Download, FileArchive, KeyRound } from "lucide-react";
 import { AdminLayout } from "@/components/AdminLayout";
+import { APIKeySettings } from "@/components/APIKeySettings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -67,10 +68,12 @@ export function SettingsPage() {
 
   const [settings, setLocalSettings] = useState<SystemSettings>({
     public_gallery_enabled: false,
+    api_docs_enabled: true,
     site_title: "",
     imagemagick_enabled: false,
     imagemagick_version: "v7",
   });
+  const [siteTitle, setSiteTitle] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testingImageMagick, setTestingImageMagick] = useState(false);
@@ -84,6 +87,11 @@ export function SettingsPage() {
 
   useEffect(() => {
     if (systemSettings) {
+      setSiteTitle((currentTitle) =>
+        currentTitle === settings.site_title
+          ? systemSettings.site_title
+          : currentTitle,
+      );
       setLocalSettings(systemSettings);
     }
   }, [systemSettings]);
@@ -99,6 +107,7 @@ export function SettingsPage() {
         const data = res.data.data;
         setSettings(data);
         setLocalSettings(data);
+        setSiteTitle(data.site_title);
       }
     } catch (err) {
       console.error(t("settings.loadFailed"), err);
@@ -107,21 +116,37 @@ export function SettingsPage() {
     }
   };
 
-  const handleSave = async () => {
+  const saveSettings = async (
+    nextSettings: SystemSettings,
+    rollbackSettings?: SystemSettings,
+  ) => {
     setSaving(true);
     try {
-      const res = await systemService.updateSettings(settings);
+      const res = await systemService.updateSettings(nextSettings);
       if (res.data.code === 0) {
-        setSettings(settings);
+        setSettings(nextSettings);
+        setLocalSettings(nextSettings);
         toast.success(t("settings.saveSuccess"));
       } else {
+        if (rollbackSettings) setLocalSettings(rollbackSettings);
         toast.error(res.data.message || t("settings.saveFailed"));
       }
     } catch (err: any) {
+      if (rollbackSettings) setLocalSettings(rollbackSettings);
       toast.error(err.response?.data?.message || t("settings.saveFailed"));
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleAutoSave = (nextSettings: SystemSettings) => {
+    const previousSettings = settings;
+    setLocalSettings(nextSettings);
+    void saveSettings(nextSettings, previousSettings);
+  };
+
+  const handleTitleSave = () => {
+    void saveSettings({ ...settings, site_title: siteTitle });
   };
 
   const handleLogout = () => {
@@ -234,7 +259,7 @@ export function SettingsPage() {
       breadcrumbs={[{ label: t("settings.title") }]}
       onLogout={handleLogout}
     >
-      <div className="max-w-2xl">
+      <div className="w-full">
         <div className="space-y-6">
           <div className="bg-card border border-border rounded-lg p-6">
             <h2 className="text-lg font-medium text-foreground mb-4">
@@ -245,23 +270,29 @@ export function SettingsPage() {
                 <label className="block text-sm font-medium text-foreground mb-2">
                   {t("settings.siteTitle")}
                 </label>
-                <Input
-                  type="text"
-                  value={settings.site_title}
-                  onChange={(e) =>
-                    setLocalSettings({
-                      ...settings,
-                      site_title: e.target.value,
-                    })
-                  }
-                />
+                <div className="flex items-center gap-2">
+                  <Input
+                    type="text"
+                    value={siteTitle}
+                    disabled={saving}
+                    onChange={(e) => setSiteTitle(e.target.value)}
+                  />
+                  <Button
+                    className="shrink-0"
+                    onClick={handleTitleSave}
+                    disabled={saving || siteTitle === settings.site_title}
+                  >
+                    {saving ? t("settings.saving") : t("common.save")}
+                  </Button>
+                </div>
               </div>
               <div className="flex items-center gap-2">
                 <Checkbox
                   id="public_gallery"
                   checked={settings.public_gallery_enabled}
+                  disabled={saving}
                   onCheckedChange={(checked) =>
-                    setLocalSettings({
+                    handleAutoSave({
                       ...settings,
                       public_gallery_enabled: checked === true,
                     })
@@ -291,6 +322,25 @@ export function SettingsPage() {
                     </TooltipContent>
                   </Tooltip>
                 </TooltipProvider>
+              </div>
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="api_docs_enabled"
+                  checked={settings.api_docs_enabled}
+                  disabled={saving}
+                  onCheckedChange={(checked) =>
+                    handleAutoSave({
+                      ...settings,
+                      api_docs_enabled: checked === true,
+                    })
+                  }
+                />
+                <label
+                  htmlFor="api_docs_enabled"
+                  className="text-sm text-foreground cursor-pointer"
+                >
+                  {t("settings.apiDocsEnabled")}
+                </label>
               </div>
               <div>
                 <label className="block text-sm font-medium text-foreground mb-2">
@@ -354,8 +404,9 @@ export function SettingsPage() {
                 <Checkbox
                   id="imagemagick_enabled"
                   checked={settings.imagemagick_enabled}
+                  disabled={saving}
                   onCheckedChange={(checked) =>
-                    setLocalSettings({
+                    handleAutoSave({
                       ...settings,
                       imagemagick_enabled: checked === true,
                     })
@@ -377,7 +428,7 @@ export function SettingsPage() {
                   <Select
                     value={settings.imagemagick_version}
                     onValueChange={(value) =>
-                      setLocalSettings({
+                      handleAutoSave({
                         ...settings,
                         imagemagick_version: value as "v6" | "v7",
                       })
@@ -385,7 +436,7 @@ export function SettingsPage() {
                   >
                     <SelectTrigger
                       className="w-40"
-                      disabled={!settings.imagemagick_enabled}
+                      disabled={saving || !settings.imagemagick_enabled}
                     >
                       <SelectValue />
                     </SelectTrigger>
@@ -398,7 +449,7 @@ export function SettingsPage() {
                   <Button
                     variant="outline"
                     onClick={handleTestImageMagick}
-                    disabled={testingImageMagick}
+                    disabled={testingImageMagick || saving}
                   >
                     {testingImageMagick
                       ? t("settings.testing")
@@ -488,6 +539,8 @@ export function SettingsPage() {
             </div>
           </div>
 
+          <APIKeySettings />
+
           <div className="bg-card border border-border rounded-lg p-6">
             <div className="mb-4 flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -515,13 +568,6 @@ export function SettingsPage() {
             </Button>
           </div>
 
-          <div className="bg-card border border-border rounded-lg p-6">
-            <div className="space-y-4">
-              <Button onClick={handleSave} disabled={saving} className="w-full">
-                {saving ? t("settings.saving") : t("settings.save")}
-              </Button>
-            </div>
-          </div>
         </div>
       </div>
     </AdminLayout>

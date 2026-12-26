@@ -37,6 +37,8 @@ func Setup() *gin.Engine {
 	r.Use(gin.Recovery())
 
 	authHandler := setupAuth()
+	apiKeyHandler, apiKeyService := setupAPIKey()
+	resourceAuth := middleware.AuthWithAPIKey(apiKeyService)
 	systemHandler := setupSystem()
 	workHandler := setupWork()
 	publicHandler := setupPublic()
@@ -46,21 +48,22 @@ func Setup() *gin.Engine {
 	r.GET("/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
+	r.GET("/openapi.yaml", middleware.APIDocsEnabled(repository.NewSettingRepository(database.DB)), serveOpenAPISpec)
 
 	system := r.Group("/api/system")
 	{
 		system.GET("/status", systemHandler.GetStatus)
 		system.POST("/init", systemHandler.Init)
-		system.GET("/settings", middleware.Auth(), systemHandler.GetSettings)
-		system.PUT("/settings", middleware.Auth(), systemHandler.UpdateSettings)
-		system.GET("/statistics", middleware.Auth(), systemHandler.GetStatistics)
-		system.GET("/imagemagick/test", middleware.Auth(), systemHandler.TestImageMagick)
+		system.GET("/settings", resourceAuth, systemHandler.GetSettings)
+		system.PUT("/settings", resourceAuth, systemHandler.UpdateSettings)
+		system.GET("/statistics", resourceAuth, systemHandler.GetStatistics)
+		system.GET("/imagemagick/test", resourceAuth, systemHandler.TestImageMagick)
 	}
 
 	auth := r.Group("/api/auth")
 	{
 		auth.POST("/login", authHandler.Login)
-		auth.GET("/me", middleware.Auth(), authHandler.Me)
+		auth.GET("/me", resourceAuth, authHandler.Me)
 		auth.PUT("/password", middleware.Auth(), authHandler.ChangePassword)
 		auth.PUT("/reset-password", middleware.Auth(), authHandler.ResetPassword)
 		auth.POST("/refresh", middleware.Auth(), authHandler.RefreshToken)
@@ -89,8 +92,16 @@ func Setup() *gin.Engine {
 		}
 	}
 
+	apiKeys := r.Group("/api/api-keys")
+	apiKeys.Use(middleware.Auth())
+	{
+		apiKeys.GET("", apiKeyHandler.List)
+		apiKeys.POST("", apiKeyHandler.Create)
+		apiKeys.DELETE("/:id", apiKeyHandler.Revoke)
+	}
+
 	api := r.Group("/api")
-	api.Use(middleware.Auth())
+	api.Use(resourceAuth)
 	{
 		works := api.Group("/works")
 		{
@@ -138,7 +149,7 @@ func Setup() *gin.Engine {
 	}
 
 	images := r.Group("/api/images")
-	images.Use(middleware.Auth())
+	images.Use(resourceAuth)
 	{
 		images.GET("/originals/*filepath", serveOriginalImage)
 		images.GET("/transcoded/*filepath", serveTranscodedImage)
@@ -154,6 +165,13 @@ func setupAuth() *handler.AuthHandler {
 	userRepo := repository.NewUserRepository(database.DB)
 	authService := service.NewAuthService(userRepo)
 	return handler.NewAuthHandler(authService)
+}
+
+func setupAPIKey() (*handler.APIKeyHandler, *service.APIKeyService) {
+	apiKeyRepo := repository.NewAPIKeyRepository(database.DB)
+	userRepo := repository.NewUserRepository(database.DB)
+	apiKeyService := service.NewAPIKeyService(apiKeyRepo, userRepo)
+	return handler.NewAPIKeyHandler(apiKeyService), apiKeyService
 }
 
 func setupSystem() *handler.SystemHandler {
@@ -246,6 +264,20 @@ func serveImage(c *gin.Context, logicalPrefix, rawPath string) {
 	c.Header("Cache-Control", "max-age=31536000")
 	c.Status(http.StatusOK)
 	_, _ = io.Copy(c.Writer, file)
+}
+
+func serveOpenAPISpec(c *gin.Context) {
+	data, err := illustnest.FrontendFiles.ReadFile("frontend/dist/openapi.yaml")
+	if err != nil {
+		data, err = os.ReadFile(filepath.Join("frontend", "dist", "openapi.yaml"))
+	}
+	if err != nil {
+		c.String(http.StatusNotFound, "openapi specification not found")
+		return
+	}
+
+	c.Header("Cache-Control", "no-cache")
+	c.Data(http.StatusOK, "text/yaml; charset=utf-8", data)
 }
 
 func serveFrontend(c *gin.Context) {

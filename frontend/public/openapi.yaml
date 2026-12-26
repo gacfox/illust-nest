@@ -1,0 +1,1571 @@
+openapi: 3.0.3
+info:
+  title: Illust Nest API
+  version: 1.0.0
+  description: |
+    HTTP API for Illust Nest. JSON responses use the envelope `{ "code": 0, "message": "success", "data": ... }`.
+
+    ## Authentication
+
+    Resource endpoints accept either an administrator JWT or an active API key:
+
+    ```http
+    Authorization: Bearer in_sk_your_api_key
+    ```
+
+    API keys are permanent until revoked. The complete key is returned only once when it is created.
+    Operations marked **JWT only** reject API keys. Public operations require no authentication, but
+    `/api/public/*` operations also require the public gallery to be enabled.
+
+    Sort columns are restricted to `created_at`, `updated_at`, `title`, `rating`, and `id`.
+servers:
+  - url: /
+tags:
+  - name: Authentication
+  - name: API Keys
+  - name: System
+  - name: Works
+  - name: Tags
+  - name: Collections
+  - name: Images
+  - name: Public
+security:
+  - BearerAuth: []
+paths:
+  /api/auth/login:
+    post:
+      tags: [Authentication]
+      summary: Log in and obtain a JWT
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/LoginSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/auth/me:
+    get:
+      tags: [Authentication]
+      summary: Get the current administrator
+      description: Accepts JWT or API key. Useful for validating an API key.
+      responses:
+        '200':
+          $ref: '#/components/responses/UserSuccess'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/auth/password:
+    put:
+      tags: [Authentication]
+      summary: Change the administrator password
+      description: '**JWT only.** API keys are rejected.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [old_password, new_password]
+              properties:
+                old_password:
+                  type: string
+                new_password:
+                  type: string
+                  minLength: 6
+                  maxLength: 100
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/auth/reset-password:
+    put:
+      tags: [Authentication]
+      summary: Reset the administrator password
+      description: '**JWT only.** API keys are rejected.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [new_password]
+              properties:
+                new_password:
+                  type: string
+                  minLength: 6
+                  maxLength: 100
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/auth/refresh:
+    post:
+      tags: [Authentication]
+      summary: Refresh a JWT
+      description: '**JWT only.** API keys cannot mint JWTs.'
+      responses:
+        '200':
+          $ref: '#/components/responses/LoginSuccess'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/api-keys:
+    get:
+      tags: [API Keys]
+      summary: List API keys
+      description: '**JWT only.** The response never contains key hashes or complete secrets.'
+      responses:
+        '200':
+          $ref: '#/components/responses/APIKeyListSuccess'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [API Keys]
+      summary: Create a permanent API key
+      description: |
+        **JWT only.** The complete `key` is included only in this response and cannot be retrieved later.
+        Store it securely. It inherits administrator resource permissions until revoked.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAPIKeyRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/APIKeyCreateSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/api-keys/{id}:
+    delete:
+      tags: [API Keys]
+      summary: Revoke an API key
+      description: '**JWT only.** Revocation is immediate and the audit record is retained.'
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/system/status:
+    get:
+      tags: [System]
+      summary: Get initialization and public gallery status
+      security: []
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+  /api/system/init:
+    post:
+      tags: [System]
+      summary: Initialize the administrator account
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InitRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/LoginSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /api/system/settings:
+    get:
+      tags: [System]
+      summary: Get system settings
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    put:
+      tags: [System]
+      summary: Update system settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SystemSettings'
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/system/statistics:
+    get:
+      tags: [System]
+      summary: Get work, image, tag, collection and duplicate-image statistics
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/system/imagemagick/test:
+    get:
+      tags: [System]
+      summary: Test the configured ImageMagick command
+      parameters:
+        - name: version
+          in: query
+          schema:
+            type: string
+            enum: [v6, v7]
+            default: v7
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/works:
+    get:
+      tags: [Works]
+      summary: List works
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Keyword'
+        - $ref: '#/components/parameters/IncludeTagIDs'
+        - $ref: '#/components/parameters/ExcludeTagIDs'
+        - $ref: '#/components/parameters/RatingMin'
+        - $ref: '#/components/parameters/RatingMax'
+        - $ref: '#/components/parameters/IsPublic'
+        - $ref: '#/components/parameters/SortBy'
+        - $ref: '#/components/parameters/SortOrder'
+      responses:
+        '200':
+          $ref: '#/components/responses/WorkListSuccess'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Works]
+      summary: Create a work with one or more images
+      description: |
+        Multipart upload. Each file may be at most 50 MB. `tag_ids` is a comma-separated string.
+        Optional `image_hashes` and `image_ai_metadata` are JSON arrays aligned with `images`.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CreateWorkMultipart'
+      responses:
+        '200':
+          $ref: '#/components/responses/WorkSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/works/{id}:
+    get:
+      tags: [Works]
+      summary: Get a work
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          $ref: '#/components/responses/WorkSuccess'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Works]
+      summary: Update work metadata
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateWorkRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/WorkSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Works]
+      summary: Delete a work and its images
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/works/batch:
+    delete:
+      tags: [Works]
+      summary: Batch-delete works
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IDsRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/works/batch/public:
+    put:
+      tags: [Works]
+      summary: Batch-set work visibility
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchPublicRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/works/export/images:
+    get:
+      tags: [Works]
+      summary: Export all original images and an Excel index as ZIP
+      responses:
+        '200':
+          description: ZIP archive containing original images and `index.xlsx`.
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/works/images/duplicates:
+    post:
+      tags: [Works]
+      summary: Check whether image hashes already exist
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DuplicateCheckRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/works/{id}/download:
+    get:
+      tags: [Works, Images]
+      summary: Download one original image or all originals as ZIP
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - name: image_id
+          in: query
+          description: Omit to download all originals as ZIP.
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Original file or ZIP archive.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/works/{id}/images:
+    post:
+      tags: [Works, Images]
+      summary: Add images to a work
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AddImagesMultipart'
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/works/{id}/images/{imageId}:
+    delete:
+      tags: [Works, Images]
+      summary: Delete an image from a work
+      description: The last remaining image cannot be deleted.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/ImageID'
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/works/{id}/images/order:
+    put:
+      tags: [Works, Images]
+      summary: Update image order
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImageOrderRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/works/{id}/images/{imageId}/ai-metadata:
+    put:
+      tags: [Works, Images]
+      summary: Replace AI metadata for an image
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/ImageID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ai_metadata:
+                  $ref: '#/components/schemas/AIImageMetadata'
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/works/{id}/images/{imageId}/exif:
+    get:
+      tags: [Works, Images]
+      summary: Read image EXIF metadata
+      description: EXIF extraction supports JPG and TIFF source images.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/ImageID'
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/tags:
+    get:
+      tags: [Tags]
+      summary: List tags
+      parameters:
+        - $ref: '#/components/parameters/Keyword'
+        - name: include_count
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          $ref: '#/components/responses/TagListSuccess'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Tags]
+      summary: Create a tag
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TagRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/tags/batch:
+    post:
+      tags: [Tags]
+      summary: Create multiple tags
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [names]
+              properties:
+                names:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/tags/{id}:
+    put:
+      tags: [Tags]
+      summary: Rename a non-system tag
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TagRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Tags]
+      summary: Delete a non-system tag
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/collections/tree:
+    get:
+      tags: [Collections]
+      summary: Get the collection tree
+      responses:
+        '200':
+          $ref: '#/components/responses/CollectionListSuccess'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/collections:
+    post:
+      tags: [Collections]
+      summary: Create a collection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectionRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/collections/{id}:
+    get:
+      tags: [Collections]
+      summary: Get a collection
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Collections]
+      summary: Update a collection
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectionRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Collections]
+      summary: Delete a collection
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - name: recursive
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/collections/order:
+    put:
+      tags: [Collections]
+      summary: Update collection order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectionOrderRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/collections/{id}/works:
+    get:
+      tags: [Collections, Works]
+      summary: List works in a collection
+      description: Works use the collection's manual order.
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Keyword'
+        - $ref: '#/components/parameters/IncludeTagIDs'
+        - $ref: '#/components/parameters/ExcludeTagIDs'
+        - $ref: '#/components/parameters/RatingMin'
+        - $ref: '#/components/parameters/RatingMax'
+        - $ref: '#/components/parameters/IsPublic'
+      responses:
+        '200':
+          $ref: '#/components/responses/WorkListSuccess'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Collections, Works]
+      summary: Add works to a collection
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkIDsRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Collections, Works]
+      summary: Remove works from a collection
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - name: ids
+          in: query
+          required: true
+          description: Comma-separated work IDs.
+          schema:
+            type: string
+            example: '1,2,3'
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/collections/{id}/works/order:
+    put:
+      tags: [Collections, Works]
+      summary: Update work order within a collection
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkIDsRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/collections/by-work/{workId}:
+    get:
+      tags: [Collections, Works]
+      summary: List collections containing a work
+      parameters:
+        - $ref: '#/components/parameters/WorkID'
+      responses:
+        '200':
+          $ref: '#/components/responses/CollectionListSuccess'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    put:
+      tags: [Collections, Works]
+      summary: Replace the collections containing a work
+      parameters:
+        - $ref: '#/components/parameters/WorkID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectionOrderRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/images/originals/{filepath}:
+    get:
+      tags: [Images]
+      summary: Serve an original image
+      parameters:
+        - $ref: '#/components/parameters/Filepath'
+      responses:
+        '200':
+          $ref: '#/components/responses/ImageBinary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/images/transcoded/{filepath}:
+    get:
+      tags: [Images]
+      summary: Serve a transcoded image
+      parameters:
+        - $ref: '#/components/parameters/Filepath'
+      responses:
+        '200':
+          $ref: '#/components/responses/ImageBinary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/images/thumbnails/{filepath}:
+    get:
+      tags: [Images]
+      summary: Serve an image thumbnail
+      parameters:
+        - $ref: '#/components/parameters/Filepath'
+      responses:
+        '200':
+          $ref: '#/components/responses/ImageBinary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/public/tags:
+    get:
+      tags: [Public]
+      summary: List public-gallery tags
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Keyword'
+        - name: include_count
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          $ref: '#/components/responses/TagListSuccess'
+  /api/public/works:
+    get:
+      tags: [Public]
+      summary: List public works
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Keyword'
+        - $ref: '#/components/parameters/IncludeTagIDs'
+        - $ref: '#/components/parameters/ExcludeTagIDs'
+        - $ref: '#/components/parameters/RatingMin'
+        - $ref: '#/components/parameters/RatingMax'
+        - $ref: '#/components/parameters/SortBy'
+        - $ref: '#/components/parameters/SortOrder'
+      responses:
+        '200':
+          $ref: '#/components/responses/WorkListSuccess'
+  /api/public/works/{id}:
+    get:
+      tags: [Public]
+      summary: Get a public work
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          $ref: '#/components/responses/WorkSuccess'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/public/works/{id}/images/{imageId}/exif:
+    get:
+      tags: [Public, Images]
+      summary: Read EXIF metadata for a public image
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/ID'
+        - $ref: '#/components/parameters/ImageID'
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/public/images/originals/{filepath}:
+    get:
+      tags: [Public, Images]
+      summary: Serve a public original image
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Filepath'
+      responses:
+        '200':
+          $ref: '#/components/responses/ImageBinary'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/public/images/transcoded/{filepath}:
+    get:
+      tags: [Public, Images]
+      summary: Serve a public transcoded image
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Filepath'
+      responses:
+        '200':
+          $ref: '#/components/responses/ImageBinary'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/public/images/thumbnails/{filepath}:
+    get:
+      tags: [Public, Images]
+      summary: Serve a public thumbnail
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Filepath'
+      responses:
+        '200':
+          $ref: '#/components/responses/ImageBinary'
+        '404':
+          $ref: '#/components/responses/NotFound'
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT or API key
+      description: Administrator JWT, or an `in_sk_...` API key where allowed.
+  parameters:
+    ID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    ImageID:
+      name: imageId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    WorkID:
+      name: workId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    Filepath:
+      name: filepath
+      in: path
+      required: true
+      description: Storage path returned by the API. URL-encode it as one path value.
+      schema:
+        type: string
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: page_size
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Keyword:
+      name: keyword
+      in: query
+      schema:
+        type: string
+    IncludeTagIDs:
+      name: include_tag_ids
+      in: query
+      description: Comma-separated tag IDs that must be included.
+      schema:
+        type: string
+        example: '1,2'
+    ExcludeTagIDs:
+      name: exclude_tag_ids
+      in: query
+      description: Comma-separated tag IDs that must be excluded.
+      schema:
+        type: string
+        example: '3,4'
+    RatingMin:
+      name: rating_min
+      in: query
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 5
+    RatingMax:
+      name: rating_max
+      in: query
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 5
+    IsPublic:
+      name: is_public
+      in: query
+      schema:
+        type: boolean
+    SortBy:
+      name: sort_by
+      in: query
+      description: Invalid values fall back to `created_at`.
+      schema:
+        type: string
+        enum: [created_at, updated_at, title, rating, id]
+        default: created_at
+    SortOrder:
+      name: sort_order
+      in: query
+      description: Only `asc` selects ascending order; all other values fall back to `desc`.
+      schema:
+        type: string
+        enum: [asc, desc]
+        default: desc
+  responses:
+    JsonSuccess:
+      description: Successful response.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIResponse'
+    BadRequest:
+      description: Invalid request.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIResponse'
+    Unauthorized:
+      description: Missing, invalid, expired or revoked credentials.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIResponse'
+    NotFound:
+      description: Resource not found.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIResponse'
+    ImageBinary:
+      description: Image bytes with the appropriate image Content-Type.
+      content:
+        image/*:
+          schema:
+            type: string
+            format: binary
+    LoginSuccess:
+      description: Login or token response.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/APIResponse'
+              - type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/LoginResponse'
+    UserSuccess:
+      description: Current administrator.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/APIResponse'
+              - type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/User'
+    APIKeyListSuccess:
+      description: API key metadata. Complete secrets are never included.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/APIResponse'
+              - type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/APIKey'
+    APIKeyCreateSuccess:
+      description: Includes the complete secret once. Store it immediately.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/APIResponse'
+              - type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CreateAPIKeyResponse'
+    WorkListSuccess:
+      description: Paginated works.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/APIResponse'
+              - type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WorkPage'
+    WorkSuccess:
+      description: Work details.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/APIResponse'
+              - type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Work'
+    TagListSuccess:
+      description: Tag list.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/APIResponse'
+              - type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Tag'
+    CollectionListSuccess:
+      description: Collection list.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/APIResponse'
+              - type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Collection'
+  schemas:
+    APIResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: integer
+          example: 0
+        message:
+          type: string
+          example: success
+        data:
+          nullable: true
+          description: Endpoint-specific payload, or null.
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+          format: password
+    LoginResponse:
+      type: object
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        token:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+    InitRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 50
+        password:
+          type: string
+          format: password
+          minLength: 6
+          maxLength: 100
+    APIKey:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        key_prefix:
+          type: string
+          example: in_sk_a1B2c3D
+        status:
+          type: string
+          enum: [active, revoked]
+        created_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+          nullable: true
+        revoked_at:
+          type: string
+          format: date-time
+    CreateAPIKeyRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          example: External Automation
+    CreateAPIKeyResponse:
+      allOf:
+        - $ref: '#/components/schemas/APIKey'
+        - type: object
+          required: [key]
+          properties:
+            key:
+              type: string
+              description: Complete secret returned only at creation time.
+              example: in_sk_replace_with_the_generated_secret
+    SystemSettings:
+      type: object
+      properties:
+        public_gallery_enabled:
+          type: boolean
+        api_docs_enabled:
+          type: boolean
+        site_title:
+          type: string
+        imagemagick_enabled:
+          type: boolean
+        imagemagick_version:
+          type: string
+          enum: [v6, v7]
+    Image:
+      type: object
+      properties:
+        id:
+          type: integer
+        thumbnail_path:
+          type: string
+        original_path:
+          type: string
+        transcoded_path:
+          type: string
+        image_hash:
+          type: string
+        ai_metadata:
+          $ref: '#/components/schemas/AIImageMetadata'
+        file_size:
+          type: integer
+          format: int64
+        width:
+          type: integer
+        height:
+          type: integer
+        sort_order:
+          type: integer
+    AIImageMetadata:
+      type: object
+      properties:
+        checkpoint:
+          type: string
+        prompt:
+          type: string
+        negative_prompt:
+          type: string
+        other_metadata:
+          type: array
+          items:
+            type: object
+            properties:
+              key:
+                type: string
+              values:
+                type: array
+                items:
+                  type: string
+    Tag:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        is_system:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        work_count:
+          type: integer
+    Work:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        description:
+          type: string
+        rating:
+          type: integer
+          minimum: 0
+          maximum: 5
+        is_public:
+          type: boolean
+        created_at:
+          type: string
+        updated_at:
+          type: string
+        cover_image:
+          $ref: '#/components/schemas/Image'
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/Image'
+        image_count:
+          type: integer
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tag'
+    WorkPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Work'
+        total:
+          type: integer
+          format: int64
+        page:
+          type: integer
+        page_size:
+          type: integer
+        total_pages:
+          type: integer
+    CreateWorkMultipart:
+      type: object
+      required: [title, images]
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+        rating:
+          type: integer
+          minimum: 0
+          maximum: 5
+          default: 0
+        is_public:
+          type: boolean
+          default: false
+        tag_ids:
+          type: string
+          example: '1,2'
+        image_hashes:
+          type: string
+          description: JSON array of hashes aligned with images.
+        image_ai_metadata:
+          type: string
+          description: JSON array of AI metadata objects aligned with images.
+        images:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            format: binary
+    AddImagesMultipart:
+      type: object
+      required: [images]
+      properties:
+        image_hashes:
+          type: string
+        image_ai_metadata:
+          type: string
+        images:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            format: binary
+    UpdateWorkRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+        rating:
+          type: integer
+          minimum: 0
+          maximum: 5
+        is_public:
+          type: boolean
+        tag_ids:
+          type: array
+          items:
+            type: integer
+    IDsRequest:
+      type: object
+      required: [ids]
+      properties:
+        ids:
+          type: array
+          minItems: 1
+          items:
+            type: integer
+    BatchPublicRequest:
+      allOf:
+        - $ref: '#/components/schemas/IDsRequest'
+        - type: object
+          required: [is_public]
+          properties:
+            is_public:
+              type: boolean
+    DuplicateCheckRequest:
+      type: object
+      required: [image_hashes]
+      properties:
+        image_hashes:
+          type: array
+          minItems: 1
+          items:
+            type: string
+        exclude_work_id:
+          type: integer
+    ImageOrderRequest:
+      type: object
+      required: [image_ids]
+      properties:
+        image_ids:
+          type: array
+          minItems: 1
+          items:
+            type: integer
+    TagRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+    Collection:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+        parent_id:
+          type: integer
+          nullable: true
+        sort_order:
+          type: integer
+        created_at:
+          type: string
+        updated_at:
+          type: string
+        work_count:
+          type: integer
+        sub_collections:
+          type: array
+          items:
+            $ref: '#/components/schemas/Collection'
+    CollectionRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+        parent_id:
+          type: integer
+          nullable: true
+    WorkIDsRequest:
+      type: object
+      required: [work_ids]
+      properties:
+        work_ids:
+          type: array
+          minItems: 1
+          items:
+            type: integer
+    CollectionOrderRequest:
+      type: object
+      required: [collection_ids]
+      properties:
+        collection_ids:
+          type: array
+          items:
+            type: integer

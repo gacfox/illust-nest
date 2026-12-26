@@ -33,10 +33,32 @@ export interface ResetPasswordRequest {
   new_password: string;
 }
 
+// API Keys
+export type APIKeyStatus = "active" | "revoked";
+
+export interface APIKey {
+  id: number;
+  name: string;
+  key_prefix: string;
+  status: APIKeyStatus;
+  created_at: string;
+  last_used_at: string | null;
+  revoked_at?: string;
+}
+
+export interface CreateAPIKeyRequest {
+  name: string;
+}
+
+export interface CreateAPIKeyResponse extends APIKey {
+  key: string;
+}
+
 // System
 export interface SystemStatus {
   initialized: boolean;
   public_gallery_enabled: boolean;
+  api_docs_enabled: boolean;
   site_title: string;
 }
 
@@ -47,6 +69,7 @@ export interface InitRequest {
 
 export interface SystemSettings {
   public_gallery_enabled: boolean;
+  api_docs_enabled: boolean;
   site_title: string;
   imagemagick_enabled: boolean;
   imagemagick_version: "v6" | "v7";

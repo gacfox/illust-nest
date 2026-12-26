@@ -36,7 +36,8 @@ func NewSystemService(
 
 func (s *SystemService) GetStatus() (*SystemStatus, error) {
 	status := &SystemStatus{
-		SiteTitle: "Illust Nest",
+		APIDocsEnabled: true,
+		SiteTitle:      "Illust Nest",
 	}
 
 	if initialized, err := s.settingRepo.Get("initialized"); err == nil {
@@ -45,6 +46,10 @@ func (s *SystemService) GetStatus() (*SystemStatus, error) {
 
 	if enabled, err := s.settingRepo.Get("public_gallery_enabled"); err == nil {
 		status.PublicGalleryEnabled = enabled.Value == "true"
+	}
+
+	if enabled, err := s.settingRepo.Get("api_docs_enabled"); err == nil {
+		status.APIDocsEnabled = enabled.Value == "true"
 	}
 
 	if title, err := s.settingRepo.Get("site_title"); err == nil {
@@ -91,6 +96,7 @@ func (s *SystemService) Init(req *InitRequest) (*LoginResponse, error) {
 
 func (s *SystemService) GetSettings() (*SystemSettings, error) {
 	settings := &SystemSettings{
+		APIDocsEnabled:     true,
 		SiteTitle:          "Illust Nest",
 		ImageMagickEnabled: false,
 		ImageMagickVersion: ImageMagickVersionV7,
@@ -98,6 +104,10 @@ func (s *SystemService) GetSettings() (*SystemSettings, error) {
 
 	if enabled, err := s.settingRepo.Get("public_gallery_enabled"); err == nil {
 		settings.PublicGalleryEnabled = enabled.Value == "true"
+	}
+
+	if enabled, err := s.settingRepo.Get("api_docs_enabled"); err == nil {
+		settings.APIDocsEnabled = enabled.Value == "true"
 	}
 
 	if title, err := s.settingRepo.Get("site_title"); err == nil {
@@ -115,6 +125,9 @@ func (s *SystemService) GetSettings() (*SystemSettings, error) {
 
 func (s *SystemService) UpdateSettings(settings *SystemSettings) error {
 	if err := s.settingRepo.Set("public_gallery_enabled", boolToString(settings.PublicGalleryEnabled)); err != nil {
+		return err
+	}
+	if err := s.settingRepo.Set("api_docs_enabled", boolToString(settings.APIDocsEnabled)); err != nil {
 		return err
 	}
 	if err := s.settingRepo.Set("site_title", settings.SiteTitle); err != nil {

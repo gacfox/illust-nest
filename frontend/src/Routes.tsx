@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { useAuthStore } from "@/stores";
 import { LoginPage } from "@/pages/LoginPage";
@@ -13,6 +14,9 @@ import { CollectionsPage } from "@/pages/CollectionsPage";
 import { CollectionWorksPage } from "@/pages/CollectionWorksPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 import { PublicGalleryGuard } from "@/components/PublicGalleryGuard";
+import { ApiDocsGuard } from "@/components/ApiDocsGuard";
+
+const ApiDocsPage = lazy(() => import("@/pages/ApiDocsPage"));
 
 export function RoutesView() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
@@ -67,6 +71,16 @@ export function RoutesView() {
       <Route path="/tags" element={requireAuth(<TagsPage />)} />
       <Route path="/statistics" element={requireAuth(<StatisticsPage />)} />
       <Route path="/settings" element={requireAuth(<SettingsPage />)} />
+      <Route
+        path="/api-docs"
+        element={requireAuth(
+          <ApiDocsGuard>
+            <Suspense fallback={null}>
+              <ApiDocsPage />
+            </Suspense>
+          </ApiDocsGuard>,
+        )}
+      />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
