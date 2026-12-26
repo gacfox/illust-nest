@@ -130,7 +130,7 @@ export const zhCN = {
       uploadHintMore: "可继续拖拽或点击添加更多图片",
       dropToUpload: "释放以添加图片",
       supportedFormats:
-        "支持 PNG / JPG / GIF / WebP / BMP / TIFF / PSD / AI / HEIC / HEIF / AVIF",
+        "支持 PNG / APNG / JPG / GIF / WebP / BMP / TIFF / PSD / AI / HEIC / HEIF / AVIF",
       unsupportedFiles: "已忽略 {{count}} 个不支持的文件",
       transcodePending: "待转码",
     },

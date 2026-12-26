@@ -704,7 +704,7 @@ export function WorkEditPage() {
                 id="imageUpload"
                 type="file"
                 multiple
-                accept="image/png,image/jpeg,image/gif,image/webp,image/bmp,image/tiff,image/avif,.psd,.ai,.heic,.heif"
+                accept="image/png,image/apng,image/jpeg,image/gif,image/webp,image/bmp,image/tiff,image/avif,.psd,.ai,.heic,.heif,.apng"
                 className="hidden"
                 onChange={(e) => {
                   handleFiles(e.target.files);
@@ -1233,6 +1233,7 @@ function shouldShowTranscodePlaceholder(file: File): boolean {
 const SUPPORTED_UPLOAD_MIME_TYPES = new Set([
   "image/jpeg",
   "image/png",
+  "image/apng",
   "image/gif",
   "image/webp",
   "image/bmp",
@@ -1256,6 +1257,7 @@ const SUPPORTED_UPLOAD_EXTENSIONS = new Set([
   "jpg",
   "jpeg",
   "png",
+  "apng",
   "gif",
   "webp",
   "bmp",

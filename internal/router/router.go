@@ -351,6 +351,8 @@ func getContentType(filePath string) string {
 		return "application/json"
 	case ".png":
 		return "image/png"
+	case ".apng":
+		return "image/apng"
 	case ".jpg", ".jpeg":
 		return "image/jpeg"
 	case ".gif":

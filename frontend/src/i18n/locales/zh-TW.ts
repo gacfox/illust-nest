@@ -130,7 +130,7 @@ export const zhTW = {
       uploadHintMore: "可繼續拖曳或點擊新增更多圖片",
       dropToUpload: "釋放以新增圖片",
       supportedFormats:
-        "支援 PNG / JPG / GIF / WebP / BMP / TIFF / PSD / AI / HEIC / HEIF / AVIF",
+        "支援 PNG / APNG / JPG / GIF / WebP / BMP / TIFF / PSD / AI / HEIC / HEIF / AVIF",
       unsupportedFiles: "已忽略 {{count}} 個不支援的檔案",
       transcodePending: "待轉碼",
     },

@@ -35,6 +35,7 @@ const (
 var allowedUploadFormats = map[string]struct{}{
 	"image/jpeg":              {},
 	"image/png":               {},
+	"image/apng":              {},
 	"image/gif":               {},
 	"image/webp":              {},
 	"image/bmp":               {},
@@ -374,14 +375,26 @@ func generateUUID() string {
 
 func (s *ImageService) ValidateFormat(file *multipart.FileHeader) bool {
 	contentType := file.Header.Get("Content-Type")
-	_, ok := allowedUploadFormats[contentType]
-	return ok
+	if _, ok := allowedUploadFormats[contentType]; ok {
+		return true
+	}
+	// .apng 在部分系统上会被报成 image/png 或 application/octet-stream，按扩展名兜底
+	if strings.EqualFold(filepath.Ext(file.Filename), ".apng") {
+		switch strings.ToLower(strings.TrimSpace(contentType)) {
+		case "image/png", "image/apng", "application/octet-stream", "":
+			return true
+		}
+	}
+	return false
 }
 
 func contentTypeFromFilename(filename string) string {
 	ext := strings.ToLower(strings.TrimSpace(filepath.Ext(filename)))
 	if ext == "" {
 		return "application/octet-stream"
+	}
+	if ext == ".apng" {
+		return "image/apng"
 	}
 	if contentType := mime.TypeByExtension(ext); contentType != "" {
 		return contentType
