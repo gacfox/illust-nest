@@ -655,30 +655,39 @@ export function WorkPreviewPage({
       const stageRect = stage.getBoundingClientRect();
       const left = rect.left - stageRect.left;
       const top = rect.top - stageRect.top;
-      const cellW = rect.width / imageMetrics.naturalW;
-      const cellH = rect.height / imageMetrics.naturalH;
-      if (cellW < 1 || cellH < 1) return;
-
-      const clipLeft = Math.max(0, left);
-      const clipTop = Math.max(0, top);
-      const clipRight = Math.min(stageW, left + rect.width);
-      const clipBottom = Math.min(stageH, top + rect.height);
-      if (clipRight <= clipLeft || clipBottom <= clipTop) return;
 
       const line = 1 / dpr;
       const snap = (v: number) => Math.round(v * dpr) / dpr;
 
+      // 图片与网格共用同一套对齐到设备像素的几何，保证逐像素对齐
+      const drawLeft = snap(left);
+      const drawTop = snap(top);
+      const drawW = snap(rect.width);
+      const drawH = snap(rect.height);
+      const cellW = drawW / imageMetrics.naturalW;
+      const cellH = drawH / imageMetrics.naturalH;
+      if (cellW < 1 || cellH < 1) return;
+
+      const clipLeft = Math.max(0, drawLeft);
+      const clipTop = Math.max(0, drawTop);
+      const clipRight = Math.min(stageW, drawLeft + drawW);
+      const clipBottom = Math.min(stageH, drawTop + drawH);
+      if (clipRight <= clipLeft || clipBottom <= clipTop) return;
+
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, drawLeft, drawTop, drawW, drawH);
+
       const vLines: number[] = [];
-      const iStart = Math.max(0, Math.ceil((clipLeft - left) / cellW));
-      const iEnd = Math.floor((clipRight - left) / cellW);
+      const iStart = Math.max(0, Math.ceil((clipLeft - drawLeft) / cellW));
+      const iEnd = Math.floor((clipRight - drawLeft) / cellW);
       for (let i = iStart; i <= iEnd; i++) {
-        vLines.push(snap(left + i * cellW));
+        vLines.push(snap(drawLeft + i * cellW));
       }
       const hLines: number[] = [];
-      const jStart = Math.max(0, Math.ceil((clipTop - top) / cellH));
-      const jEnd = Math.floor((clipBottom - top) / cellH);
+      const jStart = Math.max(0, Math.ceil((clipTop - drawTop) / cellH));
+      const jEnd = Math.floor((clipBottom - drawTop) / cellH);
       for (let j = jStart; j <= jEnd; j++) {
-        hLines.push(snap(top + j * cellH));
+        hLines.push(snap(drawTop + j * cellH));
       }
 
       // 黑 + 白同位置叠加，合成不偏色的灰线，深浅图上均可见
@@ -1632,9 +1641,9 @@ export function WorkPreviewPage({
                   variant={activeDisplay.variant}
                   publicAccess={publicMode}
                   className="block max-h-[90vh] max-w-[90vw] object-contain pointer-events-none select-none"
-                  style={
-                    showPixelGrid ? { imageRendering: "pixelated" } : undefined
-                  }
+                  style={{
+                    visibility: showPixelGrid ? "hidden" : undefined,
+                  }}
                   onLoad={handleLightboxImageLoad}
                 />
               )}
