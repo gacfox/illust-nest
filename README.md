@@ -4,7 +4,7 @@ A lightweight, self-hosted single-user illustration and photo gallery management
 
 [中文文档](README.zh-CN.md)
 
-![Screenshot](https://github.com/user-attachments/assets/76aefb47-610d-41ee-9230-3e6749a21190)
+![Screenshot](https://github.com/user-attachments/assets/b914e406-8afd-4151-9c43-38c06c74718f)
 
 ## Core Features
 
@@ -13,11 +13,14 @@ A lightweight, self-hosted single-user illustration and photo gallery management
 - Public Gallery: Configurable toggle, disabled by default. When enabled, anonymous access to `/public/works` to view public works
 - Batch Operations: Batch delete, batch set to public or private
 - Work Search: Filter by keyword, tag, rating; sort by time or rating
-- Image Format Support: PNG (APNG) / JPG / GIF / WebP / BMP / TIFF
+- Image Format Support: PNG / APNG / JPG / GIF / WebP / BMP / TIFF
 - Extended Image Format Support (via ImageMagick): PSD / AI (requires `ghostscript`) / HEIC & HEIF (requires `libheif`) / AVIF (requires `libavif`)
 - Collection Management: Organize works into collections
 - Tag Management: Manage tags and attach tags to works
 - AI Metadata Editing: Input and view image model, prompts, Lora info (similar to Civitai)
+- Color Picking & Palette Recommendations: Pixel-level eyedropper in the preview lightbox (one-click HEX/RGBA/HSV/HSL copy), interactive hue wheel with complementary / triadic / tetradic / custom analogous schemes
+- Color Composition Analysis: Whole-image analysis including dominant palette ratios, hue and value distribution, and shadow/highlight split-toning reference to guide color design and grading
+- Animated Image Frame-by-Frame Viewing: Frame-by-frame navigation and play/pause for GIF / animated WebP / APNG, with pixel grid, color picking, and color analysis available per frame (decoded natively in the browser, zero server overhead)
 - Multiple Storage Backends: Local disk, S3, WebDAV
 - Auto Backup: Primary and backup storage backends supported; backup storage supports `mirror` and `write_only` modes
 - Public Access:
