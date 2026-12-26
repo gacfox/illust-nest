@@ -44,7 +44,6 @@ export const zhCN = {
   },
   nav: {
     works: "作品管理",
-    export: "作品导出",
     collections: "作品集管理",
     tags: "标签管理",
     statistics: "数据统计",

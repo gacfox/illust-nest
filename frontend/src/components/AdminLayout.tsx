@@ -14,7 +14,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import {
   Images,
-  Download,
   FolderKanban,
   Tags,
   BarChart3,
@@ -87,7 +86,6 @@ export function AdminLayout({
 
   const navItems = [
     { to: "/", label: t("nav.works"), icon: Images },
-    { to: "/works/export", label: t("nav.export"), icon: Download },
     { to: "/collections", label: t("nav.collections"), icon: FolderKanban },
     { to: "/tags", label: t("nav.tags"), icon: Tags },
     { to: "/statistics", label: t("nav.statistics"), icon: BarChart3 },

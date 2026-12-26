@@ -44,7 +44,6 @@ export const zhTW = {
   },
   nav: {
     works: "作品管理",
-    export: "作品匯出",
     collections: "作品集管理",
     tags: "標籤管理",
     statistics: "資料統計",

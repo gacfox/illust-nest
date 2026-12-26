@@ -44,7 +44,6 @@ export const jaJP = {
   },
   nav: {
     works: "作品管理",
-    export: "エクスポート",
     collections: "コレクション管理",
     tags: "タグ管理",
     statistics: "統計",

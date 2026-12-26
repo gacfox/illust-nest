@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { systemService, authService } from "@/services";
+import { systemService, authService, workService } from "@/services";
 import { useAuthStore, useI18nStore, useSystemStore } from "@/stores";
 import type { SystemSettings } from "@/types/api";
-import { CircleHelp, KeyRound } from "lucide-react";
+import { CircleHelp, Download, FileArchive, KeyRound } from "lucide-react";
 import { AdminLayout } from "@/components/AdminLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,6 +34,28 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
+function parseFilename(contentDisposition?: string): string {
+  if (!contentDisposition) {
+    return "illust-nest-images.zip";
+  }
+
+  const utf8Match = contentDisposition.match(/filename\*=UTF-8''([^;]+)/i);
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1]);
+    } catch {
+      return utf8Match[1];
+    }
+  }
+
+  const basicMatch = contentDisposition.match(/filename="?([^";]+)"?/i);
+  if (basicMatch?.[1]) {
+    return basicMatch[1];
+  }
+
+  return "illust-nest-images.zip";
+}
+
 export function SettingsPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -52,6 +74,7 @@ export function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testingImageMagick, setTestingImageMagick] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   // Password reset state
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
@@ -127,6 +150,31 @@ export function SettingsPage() {
       toast.error(err.response?.data?.message || t("settings.testFailed"));
     } finally {
       setTestingImageMagick(false);
+    }
+  };
+
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const res = await workService.exportImages();
+      const disposition = res.headers["content-disposition"];
+      const filename = parseFilename(
+        typeof disposition === "string" ? disposition : undefined,
+      );
+      const url = window.URL.createObjectURL(new Blob([res.data]));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      toast.success(t("export.success"));
+    } catch (error) {
+      console.error(t("export.failed"), error);
+      toast.error(t("export.failed"));
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -438,6 +486,33 @@ export function SettingsPage() {
                 </DialogContent>
               </Dialog>
             </div>
+          </div>
+
+          <div className="bg-card border border-border rounded-lg p-6">
+            <div className="mb-4 flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <FileArchive className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-lg font-medium text-foreground">
+                  {t("export.exportTitle")}
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  {t("export.exportDescription")}
+                </p>
+              </div>
+            </div>
+
+            <div className="mb-6 space-y-2 text-sm text-muted-foreground">
+              <p>{t("export.steps.scope")}</p>
+              <p>{t("export.steps.format")}</p>
+              <p>{t("export.steps.note")}</p>
+            </div>
+
+            <Button onClick={handleExport} disabled={exporting}>
+              <Download className="mr-2 h-4 w-4" />
+              {exporting ? t("export.exporting") : t("export.exportButton")}
+            </Button>
           </div>
 
           <div className="bg-card border border-border rounded-lg p-6">

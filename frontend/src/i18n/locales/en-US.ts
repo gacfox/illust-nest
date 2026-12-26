@@ -44,7 +44,6 @@ export const enUS = {
   },
   nav: {
     works: "Works",
-    export: "Export",
     collections: "Collections",
     tags: "Tags",
     statistics: "Statistics",

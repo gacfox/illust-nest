@@ -11,7 +11,6 @@ import { TagsPage } from "@/pages/TagsPage";
 import { StatisticsPage } from "@/pages/StatisticsPage";
 import { CollectionsPage } from "@/pages/CollectionsPage";
 import { CollectionWorksPage } from "@/pages/CollectionWorksPage";
-import { WorkExportPage } from "@/pages/WorkExportPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 import { PublicGalleryGuard } from "@/components/PublicGalleryGuard";
 
@@ -56,7 +55,10 @@ export function RoutesView() {
         }
       />
       <Route path="/works/:id" element={requireAuth(<WorkEditPage />)} />
-      <Route path="/works/export" element={requireAuth(<WorkExportPage />)} />
+      <Route
+        path="/works/export"
+        element={requireAuth(<Navigate to="/settings" replace />)}
+      />
       <Route path="/collections" element={requireAuth(<CollectionsPage />)} />
       <Route
         path="/collections/:id/works"
