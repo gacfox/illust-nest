@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import ReactMarkdown from "react-markdown";
@@ -117,6 +117,17 @@ function supportsExifByOriginalPath(path?: string): boolean {
   );
 }
 
+type LightboxImageMetrics = {
+  naturalW: number;
+  naturalH: number;
+  displayW: number;
+  displayH: number;
+};
+
+const MAX_PIXEL_SCALE = 64;
+const GRID_PIXEL_SCALE = 5;
+const FALLBACK_MAX_ZOOM = 64;
+
 export function WorkPreviewPage({
   publicMode = false,
 }: {
@@ -166,6 +177,30 @@ export function WorkPreviewPage({
   const pinchStartZoomRef = useRef(1);
   const pinchStartOffsetRef = useRef({ x: 0, y: 0 });
   const pinchStartCenterRef = useRef({ x: 0, y: 0 });
+  const [imageMetrics, setImageMetrics] =
+    useState<LightboxImageMetrics | null>(null);
+  const lightboxImgRef = useRef<HTMLImageElement | null>(null);
+  const pixelGridCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const imageMetricsRef = useRef<LightboxImageMetrics | null>(null);
+  const zoomRef = useRef(zoom);
+  const offsetRef = useRef(offset);
+
+  useEffect(() => {
+    zoomRef.current = zoom;
+  }, [zoom]);
+
+  useEffect(() => {
+    offsetRef.current = offset;
+  }, [offset]);
+
+  useEffect(() => {
+    imageMetricsRef.current = imageMetrics;
+  }, [imageMetrics]);
+
+  useEffect(() => {
+    lightboxImgRef.current = null;
+    setImageMetrics(null);
+  }, [lightboxIndex, lightboxOpen]);
 
   useEffect(() => {
     if (!workId) {
@@ -477,6 +512,118 @@ export function WorkPreviewPage({
     }
   };
 
+  const getMaxZoom = (metrics: LightboxImageMetrics | null) => {
+    if (!metrics || metrics.displayW <= 0 || metrics.naturalW <= 0) {
+      return FALLBACK_MAX_ZOOM;
+    }
+    return Math.max(1, (MAX_PIXEL_SCALE * metrics.naturalW) / metrics.displayW);
+  };
+
+  const clampZoom = (value: number, metrics: LightboxImageMetrics | null) =>
+    Math.min(getMaxZoom(metrics), Math.max(1, value));
+
+  const readImageMetrics = (
+    img: HTMLImageElement,
+  ): LightboxImageMetrics | null => {
+    if (
+      !img.naturalWidth ||
+      !img.naturalHeight ||
+      !img.clientWidth ||
+      !img.clientHeight
+    ) {
+      return null;
+    }
+    return {
+      naturalW: img.naturalWidth,
+      naturalH: img.naturalHeight,
+      displayW: img.clientWidth,
+      displayH: img.clientHeight,
+    };
+  };
+
+  const handleLightboxImageLoad = (img: HTMLImageElement) => {
+    lightboxImgRef.current = img;
+    setImageMetrics(readImageMetrics(img));
+  };
+
+  const pixelScale =
+    imageMetrics && imageMetrics.displayW > 0
+      ? (zoom * imageMetrics.displayW) / imageMetrics.naturalW
+      : zoom;
+  const showPixelGrid = imageMetrics !== null && pixelScale >= GRID_PIXEL_SCALE;
+
+  // 像素网格：以图片真实渲染矩形为基准，用 canvas 按设备像素绘制
+  useLayoutEffect(() => {
+    if (!showPixelGrid || !imageMetrics) return;
+    const canvas = pixelGridCanvasRef.current;
+    const stage = lightboxStageRef.current;
+    const img = lightboxImgRef.current;
+    if (!canvas || !stage || !img) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const draw = () => {
+      const dpr = window.devicePixelRatio || 1;
+      const stageW = stage.clientWidth;
+      const stageH = stage.clientHeight;
+      const pixelW = Math.round(stageW * dpr);
+      const pixelH = Math.round(stageH * dpr);
+      if (canvas.width !== pixelW || canvas.height !== pixelH) {
+        canvas.width = pixelW;
+        canvas.height = pixelH;
+      }
+      canvas.style.width = `${stageW}px`;
+      canvas.style.height = `${stageH}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, stageW, stageH);
+
+      const rect = img.getBoundingClientRect();
+      const stageRect = stage.getBoundingClientRect();
+      const left = rect.left - stageRect.left;
+      const top = rect.top - stageRect.top;
+      const cellW = rect.width / imageMetrics.naturalW;
+      const cellH = rect.height / imageMetrics.naturalH;
+      if (cellW < 1 || cellH < 1) return;
+
+      const clipLeft = Math.max(0, left);
+      const clipTop = Math.max(0, top);
+      const clipRight = Math.min(stageW, left + rect.width);
+      const clipBottom = Math.min(stageH, top + rect.height);
+      if (clipRight <= clipLeft || clipBottom <= clipTop) return;
+
+      const line = 1 / dpr;
+      const snap = (v: number) => Math.round(v * dpr) / dpr;
+
+      const vLines: number[] = [];
+      const iStart = Math.max(0, Math.ceil((clipLeft - left) / cellW));
+      const iEnd = Math.floor((clipRight - left) / cellW);
+      for (let i = iStart; i <= iEnd; i++) {
+        vLines.push(snap(left + i * cellW));
+      }
+      const hLines: number[] = [];
+      const jStart = Math.max(0, Math.ceil((clipTop - top) / cellH));
+      const jEnd = Math.floor((clipBottom - top) / cellH);
+      for (let j = jStart; j <= jEnd; j++) {
+        hLines.push(snap(top + j * cellH));
+      }
+
+      // 黑 + 白同位置叠加，合成不偏色的灰线，深浅图上均可见
+      for (const color of ["rgba(0,0,0,0.35)", "rgba(255,255,255,0.35)"]) {
+        ctx.fillStyle = color;
+        for (const x of vLines) {
+          ctx.fillRect(x, clipTop, line, clipBottom - clipTop);
+        }
+        for (const y of hLines) {
+          ctx.fillRect(clipLeft, y, clipRight - clipLeft, line);
+        }
+      }
+    };
+
+    draw();
+    window.addEventListener("resize", draw);
+    return () => window.removeEventListener("resize", draw);
+  }, [showPixelGrid, imageMetrics, zoom, offset]);
+
   const resetTransform = () => {
     setZoom(1);
     setOffset({ x: 0, y: 0 });
@@ -541,14 +688,38 @@ export function WorkPreviewPage({
     if (stage) {
       const onWheel = (e: WheelEvent) => {
         e.preventDefault();
-        const delta = e.deltaY > 0 ? -0.1 : 0.1;
-        setZoom((z) => Math.min(3, Math.max(1, z + delta)));
+        const currentZoom = zoomRef.current;
+        const nextZoom = clampZoom(
+          currentZoom * (e.deltaY > 0 ? 1 / 1.15 : 1.15),
+          imageMetricsRef.current,
+        );
+        if (nextZoom === currentZoom) return;
+        const rect = stage.getBoundingClientRect();
+        const p = {
+          x: e.clientX - (rect.left + rect.width / 2),
+          y: e.clientY - (rect.top + rect.height / 2),
+        };
+        const currentOffset = offsetRef.current;
+        const ratio = nextZoom / currentZoom;
+        setZoom(nextZoom);
+        setOffset({
+          x: p.x - (p.x - currentOffset.x) * ratio,
+          y: p.y - (p.y - currentOffset.y) * ratio,
+        });
+      };
+      const onResize = () => {
+        const img = lightboxImgRef.current;
+        if (img) {
+          setImageMetrics(readImageMetrics(img));
+        }
       };
       stage.addEventListener("wheel", onWheel, { passive: false });
+      window.addEventListener("resize", onResize);
       return () => {
         document.removeEventListener("keydown", onKey);
         document.body.style.overflow = "";
         stage.removeEventListener("wheel", onWheel);
+        window.removeEventListener("resize", onResize);
       };
     }
     return () => {
@@ -1017,14 +1188,18 @@ export function WorkPreviewPage({
               </button>
             )}
             <button
-              onClick={() => setZoom((z) => Math.min(3, z + 0.25))}
+              onClick={() =>
+                setZoom((z) => clampZoom(z * 1.5, imageMetricsRef.current))
+              }
               className="p-2 bg-white/10 text-white rounded-md hover:bg-white/20"
               aria-label={t("lightbox.zoomIn")}
             >
               <ZoomIn className="h-4 w-4" />
             </button>
             <button
-              onClick={() => setZoom((z) => Math.max(1, z - 0.25))}
+              onClick={() =>
+                setZoom((z) => clampZoom(z / 1.5, imageMetricsRef.current))
+              }
               className="p-2 bg-white/10 text-white rounded-md hover:bg-white/20"
               aria-label={t("lightbox.zoomOut")}
             >
@@ -1260,9 +1435,9 @@ export function WorkPreviewPage({
               if (pointers.length === 2 && pinchStartDistanceRef.current) {
                 const { distance, center } = getPointerMetrics(pointers);
                 const scale = distance / pinchStartDistanceRef.current;
-                const nextZoom = Math.min(
-                  3,
-                  Math.max(1, pinchStartZoomRef.current * scale),
+                const nextZoom = clampZoom(
+                  pinchStartZoomRef.current * scale,
+                  imageMetricsRef.current,
                 );
                 setZoom(nextZoom);
                 setOffset({
@@ -1331,10 +1506,23 @@ export function WorkPreviewPage({
                   alt={work?.title ?? ""}
                   variant={activeDisplay.variant}
                   publicAccess={publicMode}
-                  className="max-h-[90vh] max-w-[90vw] object-contain pointer-events-none select-none"
+                  className="block max-h-[90vh] max-w-[90vw] object-contain pointer-events-none select-none"
+                  style={
+                    showPixelGrid ? { imageRendering: "pixelated" } : undefined
+                  }
+                  onLoad={handleLightboxImageLoad}
                 />
               )}
             </div>
+            {showPixelGrid && (
+              <canvas
+                ref={pixelGridCanvasRef}
+                className="absolute inset-0 pointer-events-none"
+              />
+            )}
+          </div>
+          <div className="absolute bottom-4 left-4 z-20 rounded-md bg-black/60 px-2.5 py-1 text-xs text-white/85 tabular-nums select-none pointer-events-none">
+            {Math.round(pixelScale * 100)}%
           </div>
         </div>
       )}

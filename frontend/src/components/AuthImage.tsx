@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import { imageService } from "@/services";
 
 type AuthImageProps = {
@@ -8,6 +9,8 @@ type AuthImageProps = {
   variant?: "thumbnail" | "original" | "transcoded";
   lazy?: boolean;
   publicAccess?: boolean;
+  style?: CSSProperties;
+  onLoad?: (img: HTMLImageElement) => void;
 };
 
 export function AuthImage({
@@ -17,6 +20,8 @@ export function AuthImage({
   variant = "thumbnail",
   lazy = false,
   publicAccess = false,
+  style,
+  onLoad,
 }: AuthImageProps) {
   const [src, setSrc] = useState<string>("");
   const [shouldLoad, setShouldLoad] = useState<boolean>(!lazy);
@@ -114,6 +119,8 @@ export function AuthImage({
       alt={alt}
       className={className}
       loading={lazy ? "lazy" : undefined}
+      style={style}
+      onLoad={(e) => onLoad?.(e.currentTarget)}
     />
   );
 }
