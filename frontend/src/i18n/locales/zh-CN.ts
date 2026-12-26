@@ -219,6 +219,15 @@ export const zhCN = {
       copied: "已复制到剪贴板",
       noData: "无法分析当前图片",
     },
+    animation: {
+      play: "播放",
+      playing: "播放中",
+      frameByFrame: "逐帧",
+      prevFrame: "上一帧",
+      nextFrame: "下一帧",
+      currentFrame: "当前帧（动图）",
+      frameLabel: "帧 {{index}} / {{total}}",
+    },
   },
   duplicateImages: {
     title: "检测到重复图片",

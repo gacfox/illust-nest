@@ -8,6 +8,12 @@ import { AuthImage } from "@/components/AuthImage";
 import { ColorPickerPanel } from "@/components/ColorPickerPanel";
 import { ColorAnalysisPanel } from "@/components/ColorAnalysisPanel";
 import { rgbaToHsva, type HSVA } from "@/lib/color";
+import {
+  createAnimationDecoder,
+  decodeFrameToBlobUrl,
+  sniffAnimatedType,
+  type ImageDecoderLike,
+} from "@/lib/animation";
 import { collectionService, workService } from "@/services";
 import type { Collection, Image, ImageExifInfo, Tag, Work } from "@/types/api";
 import { useAuthStore } from "@/stores";
@@ -30,6 +36,8 @@ import {
   Sparkles,
   Pipette,
   Palette,
+  Play,
+  Pause,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -183,6 +191,17 @@ export function WorkPreviewPage({
   const colorPanelOpenRef = useRef(false);
   const colorAnalysisOpenRef = useRef(false);
   const samplingCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [animationInfo, setAnimationInfo] = useState<{
+    frameCount: number;
+  } | null>(null);
+  const [frameMode, setFrameMode] = useState<"play" | "frame">("play");
+  const [frameIndex, setFrameIndex] = useState(0);
+  const [frameSrc, setFrameSrc] = useState<string | null>(null);
+  const [frameDurationMs, setFrameDurationMs] = useState(0);
+  const animationDecoderRef = useRef<ImageDecoderLike | null>(null);
+  const frameCacheRef = useRef<Map<number, string>>(new Map());
+  const animationTokenRef = useRef(0);
+  const detectedSourceRef = useRef<string | null>(null);
 
   useEffect(() => {
     colorPickingRef.current = colorPicking;
@@ -208,6 +227,7 @@ export function WorkPreviewPage({
   const pinchStartCenterRef = useRef({ x: 0, y: 0 });
   const [imageMetrics, setImageMetrics] =
     useState<LightboxImageMetrics | null>(null);
+  const [imageLoadVersion, setImageLoadVersion] = useState(0);
   const lightboxImgRef = useRef<HTMLImageElement | null>(null);
   const pixelGridCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const imageMetricsRef = useRef<LightboxImageMetrics | null>(null);
@@ -542,6 +562,100 @@ export function WorkPreviewPage({
     }
   };
 
+  const frameCount = animationInfo?.frameCount ?? 0;
+  const isAnimated = frameCount > 1;
+
+  const resetAnimation = () => {
+    animationTokenRef.current += 1;
+    animationDecoderRef.current?.close();
+    animationDecoderRef.current = null;
+    for (const url of frameCacheRef.current.values()) {
+      URL.revokeObjectURL(url);
+    }
+    frameCacheRef.current.clear();
+    setAnimationInfo(null);
+    setFrameMode("play");
+    setFrameIndex(0);
+    setFrameSrc(null);
+    setFrameDurationMs(0);
+  };
+
+  const detectAnimation = async (img: HTMLImageElement) => {
+    resetAnimation();
+    const token = animationTokenRef.current;
+    try {
+      const resp = await fetch(img.src);
+      const buffer = await resp.arrayBuffer();
+      const type = sniffAnimatedType(buffer);
+      if (!type) return;
+      const decoder = await createAnimationDecoder(buffer, type);
+      if (!decoder) return;
+      if (token !== animationTokenRef.current) {
+        decoder.close();
+        return;
+      }
+      const frameCount = decoder.tracks.selectedTrack.frameCount;
+      if (frameCount > 1) {
+        animationDecoderRef.current = decoder;
+        setAnimationInfo({ frameCount });
+      } else {
+        decoder.close();
+      }
+    } catch {
+      // 探测失败按静态图处理
+    }
+  };
+
+  const showFrame = async (index: number) => {
+    const decoder = animationDecoderRef.current;
+    if (!decoder) return;
+    const token = animationTokenRef.current;
+    const cached = frameCacheRef.current.get(index);
+    if (cached) {
+      setFrameSrc(cached);
+      return;
+    }
+    try {
+      const { blobUrl, durationMs } = await decodeFrameToBlobUrl(decoder, index);
+      if (token !== animationTokenRef.current) {
+        URL.revokeObjectURL(blobUrl);
+        return;
+      }
+      const cache = frameCacheRef.current;
+      cache.set(index, blobUrl);
+      if (cache.size > 20) {
+        const oldest = cache.keys().next().value;
+        if (oldest !== undefined) {
+          URL.revokeObjectURL(cache.get(oldest)!);
+          cache.delete(oldest);
+        }
+      }
+      setFrameSrc(blobUrl);
+      setFrameDurationMs(durationMs);
+    } catch {
+      // 解码失败保持当前显示
+    }
+  };
+
+  useEffect(() => {
+    if (frameMode === "frame" && isAnimated) {
+      void showFrame(frameIndex);
+    } else {
+      setFrameSrc(null);
+    }
+  }, [frameMode, frameIndex, isAnimated]);
+
+  const frameModeLabel =
+    isAnimated && frameMode === "frame"
+      ? t("lightbox.animation.frameLabel", {
+          index: frameIndex + 1,
+          total: frameCount,
+        })
+      : undefined;
+  const pickerFrameLabel = isAnimated
+    ? (frameModeLabel ?? t("lightbox.animation.currentFrame"))
+    : undefined;
+
   const closeColorFeatures = () => {
     setColorPicking(false);
     setColorPanelOpen(false);
@@ -618,6 +732,16 @@ export function WorkPreviewPage({
   const handleLightboxImageLoad = (img: HTMLImageElement) => {
     lightboxImgRef.current = img;
     setImageMetrics(readImageMetrics(img));
+    setImageLoadVersion((v) => v + 1);
+
+    // 只有原始图片源变化才重新探测动画；解码帧的 onLoad 不触发，避免重置逐帧模式
+    const sourceKey = activeDisplay
+      ? `${activeDisplay.variant}:${activeDisplay.path}`
+      : "";
+    if (sourceKey !== detectedSourceRef.current) {
+      detectedSourceRef.current = sourceKey;
+      void detectAnimation(img);
+    }
   };
 
   const pixelScale =
@@ -702,10 +826,25 @@ export function WorkPreviewPage({
       }
     };
 
+    if (isAnimated && frameMode === "play") {
+      // 动图播放模式：逐帧跟随重绘，动画继续播放且网格始终对齐
+      let raf = 0;
+      const loop = () => {
+        draw();
+        raf = requestAnimationFrame(loop);
+      };
+      window.addEventListener("resize", draw);
+      raf = requestAnimationFrame(loop);
+      return () => {
+        cancelAnimationFrame(raf);
+        window.removeEventListener("resize", draw);
+      };
+    }
+
     draw();
     window.addEventListener("resize", draw);
     return () => window.removeEventListener("resize", draw);
-  }, [showPixelGrid, imageMetrics, zoom, offset]);
+  }, [showPixelGrid, imageMetrics, zoom, offset, frameMode, isAnimated]);
 
   const resetTransform = () => {
     setZoom(1);
@@ -743,6 +882,8 @@ export function WorkPreviewPage({
     setDragging(false);
     clearPointerState();
     closeColorFeatures();
+    resetAnimation();
+    detectedSourceRef.current = null;
   };
 
   const goPrev = () => {
@@ -750,6 +891,7 @@ export function WorkPreviewPage({
     setExifPanelOpen(false);
     setAIMetadataPanelOpen(false);
     closeColorFeatures();
+    resetAnimation();
     resetTransform();
   };
 
@@ -758,6 +900,7 @@ export function WorkPreviewPage({
     setExifPanelOpen(false);
     setAIMetadataPanelOpen(false);
     closeColorFeatures();
+    resetAnimation();
     resetTransform();
   };
 
@@ -1640,6 +1783,7 @@ export function WorkPreviewPage({
                   alt={work?.title ?? ""}
                   variant={activeDisplay.variant}
                   publicAccess={publicMode}
+                  src={frameMode === "frame" && frameSrc ? frameSrc : undefined}
                   className="block max-h-[90vh] max-w-[90vw] object-contain pointer-events-none select-none"
                   style={{
                     visibility: showPixelGrid ? "hidden" : undefined,
@@ -1658,10 +1802,65 @@ export function WorkPreviewPage({
           <div className="absolute bottom-4 left-4 z-20 rounded-md bg-black/60 px-2.5 py-1 text-xs text-white/85 tabular-nums select-none pointer-events-none">
             {Math.round(pixelScale * 100)}%
           </div>
+          {isAnimated && (
+            <div className="absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 rounded-md bg-black/60 px-2.5 py-1 text-xs text-white">
+              <button
+                onClick={() =>
+                  setFrameMode((mode) => (mode === "play" ? "frame" : "play"))
+                }
+                className="rounded p-1 hover:bg-white/20"
+                aria-label={
+                  frameMode === "play"
+                    ? t("lightbox.animation.frameByFrame")
+                    : t("lightbox.animation.play")
+                }
+                title={
+                  frameMode === "play"
+                    ? t("lightbox.animation.frameByFrame")
+                    : t("lightbox.animation.play")
+                }
+              >
+                {frameMode === "play" ? (
+                  <Pause className="h-3.5 w-3.5" />
+                ) : (
+                  <Play className="h-3.5 w-3.5" />
+                )}
+              </button>
+              <button
+                onClick={() => setFrameIndex((i) => Math.max(0, i - 1))}
+                disabled={frameMode === "play" || frameIndex === 0}
+                className="rounded p-1 hover:bg-white/20 disabled:opacity-40"
+                aria-label={t("lightbox.animation.prevFrame")}
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <span className="min-w-14 text-center tabular-nums">
+                {frameMode === "frame"
+                  ? `${frameIndex + 1} / ${frameCount}`
+                  : t("lightbox.animation.playing")}
+              </span>
+              <button
+                onClick={() =>
+                  setFrameIndex((i) => Math.min(frameCount - 1, i + 1))
+                }
+                disabled={frameMode === "play" || frameIndex >= frameCount - 1}
+                className="rounded p-1 hover:bg-white/20 disabled:opacity-40"
+                aria-label={t("lightbox.animation.nextFrame")}
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+              {frameMode === "frame" && frameDurationMs > 0 && (
+                <span className="text-white/60 tabular-nums">
+                  {Math.round(frameDurationMs)}ms
+                </span>
+              )}
+            </div>
+          )}
           {colorPanelOpen && pickedColor && (
             <ColorPickerPanel
               baseColor={pickedColor}
               pixel={pickedPixel}
+              frameLabel={pickerFrameLabel}
               onChange={setPickedColor}
               onClose={() => setColorPanelOpen(false)}
             />
@@ -1669,6 +1868,8 @@ export function WorkPreviewPage({
           {colorAnalysisOpen && (
             <ColorAnalysisPanel
               image={lightboxImgRef.current}
+              analysisKey={imageLoadVersion}
+              frameLabel={frameModeLabel}
               onClose={() => setColorAnalysisOpen(false)}
             />
           )}

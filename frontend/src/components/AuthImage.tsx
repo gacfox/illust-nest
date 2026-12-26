@@ -11,6 +11,8 @@ type AuthImageProps = {
   publicAccess?: boolean;
   style?: CSSProperties;
   onLoad?: (img: HTMLImageElement) => void;
+  /** 直传图片地址（如解码后的帧 blob URL），提供时跳过内部鉴权加载 */
+  src?: string;
 };
 
 export function AuthImage({
@@ -22,10 +24,12 @@ export function AuthImage({
   publicAccess = false,
   style,
   onLoad,
+  src: srcProp,
 }: AuthImageProps) {
-  const [src, setSrc] = useState<string>("");
+  const [fetchedSrc, setFetchedSrc] = useState<string>("");
   const [shouldLoad, setShouldLoad] = useState<boolean>(!lazy);
   const placeholderRef = useRef<HTMLDivElement | null>(null);
+  const src = srcProp ?? fetchedSrc;
 
   useEffect(() => {
     setShouldLoad(!lazy);
@@ -80,7 +84,7 @@ export function AuthImage({
                 : await imageService.fetchThumbnail(path);
         objectUrl = URL.createObjectURL(res.data);
         if (!revoked) {
-          setSrc(objectUrl);
+          setFetchedSrc(objectUrl);
         }
       } catch (err) {
         console.error("加载图片失败", err);

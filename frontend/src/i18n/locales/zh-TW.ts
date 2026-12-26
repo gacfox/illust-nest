@@ -219,6 +219,15 @@ export const zhTW = {
       copied: "已複製到剪貼簿",
       noData: "無法分析目前圖片",
     },
+    animation: {
+      play: "播放",
+      playing: "播放中",
+      frameByFrame: "逐幀",
+      prevFrame: "上一幀",
+      nextFrame: "下一幀",
+      currentFrame: "目前幀（動圖）",
+      frameLabel: "幀 {{index}} / {{total}}",
+    },
   },
   duplicateImages: {
     title: "偵測到重複圖片",

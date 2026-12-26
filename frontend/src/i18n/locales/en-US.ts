@@ -224,6 +224,15 @@ export const enUS = {
       copied: "Copied to clipboard",
       noData: "Cannot analyze this image",
     },
+    animation: {
+      play: "Play",
+      playing: "Playing",
+      frameByFrame: "Frame by frame",
+      prevFrame: "Previous frame",
+      nextFrame: "Next frame",
+      currentFrame: "Current frame (animated)",
+      frameLabel: "Frame {{index}} / {{total}}",
+    },
   },
   duplicateImages: {
     title: "Duplicate Images Detected",

@@ -203,6 +203,7 @@ function HueWheel({
 interface ColorPickerPanelProps {
   baseColor: HSVA;
   pixel: { x: number; y: number } | null;
+  frameLabel?: string;
   onChange: (color: HSVA) => void;
   onClose: () => void;
 }
@@ -210,6 +211,7 @@ interface ColorPickerPanelProps {
 export function ColorPickerPanel({
   baseColor,
   pixel,
+  frameLabel,
   onChange,
   onClose,
 }: ColorPickerPanelProps) {
@@ -275,6 +277,9 @@ export function ColorPickerPanel({
               <div className="text-[11px] text-white/60">
                 {t("lightbox.colorPicker.pixel")}: ({pixel.x}, {pixel.y})
               </div>
+            )}
+            {frameLabel && (
+              <div className="text-[11px] text-white/60">{frameLabel}</div>
             )}
           </div>
         </div>

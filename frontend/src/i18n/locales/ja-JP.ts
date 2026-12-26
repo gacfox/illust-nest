@@ -223,6 +223,15 @@ export const jaJP = {
       copied: "クリップボードにコピーしました",
       noData: "この画像は分析できません",
     },
+    animation: {
+      play: "再生",
+      playing: "再生中",
+      frameByFrame: "コマ送り",
+      prevFrame: "前のフレーム",
+      nextFrame: "次のフレーム",
+      currentFrame: "現在のフレーム（動画）",
+      frameLabel: "フレーム {{index}} / {{total}}",
+    },
   },
   duplicateImages: {
     title: "重複画像が検出されました",

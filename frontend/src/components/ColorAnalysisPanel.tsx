@@ -142,15 +142,20 @@ function PaletteDonut({
 
 export function ColorAnalysisPanel({
   image,
+  analysisKey,
+  frameLabel,
   onClose,
 }: {
   image: HTMLImageElement | null;
+  /** 图片加载版本号：换帧/换图后强制重新分析（同一 <img> 元素会被复用） */
+  analysisKey?: number;
+  frameLabel?: string;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const analysis: ColorAnalysis | null = useMemo(
     () => (image ? analyzeImage(image) : null),
-    [image],
+    [image, analysisKey],
   );
 
   const copy = async (text: string) => {
@@ -177,6 +182,9 @@ export function ColorAnalysisPanel({
         <div className="text-sm font-medium">
           {t("lightbox.colorAnalysis.title")}
         </div>
+        {frameLabel && (
+          <div className="mr-auto text-[11px] text-white/60">{frameLabel}</div>
+        )}
         <button
           onClick={onClose}
           className="rounded p-1 text-white/80 hover:bg-white/10 hover:text-white"
