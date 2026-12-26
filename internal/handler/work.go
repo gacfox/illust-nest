@@ -445,6 +445,10 @@ func (h *WorkHandler) AddImages(c *gin.Context) {
 		BadRequest(c, "invalid work id")
 		return
 	}
+	if _, err := h.workService.GetWorkByID(uint(id)); err != nil {
+		NotFound(c)
+		return
+	}
 
 	form, err := c.MultipartForm()
 	if err != nil {

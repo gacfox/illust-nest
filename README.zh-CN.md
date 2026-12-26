@@ -74,6 +74,8 @@ GIN_MODE=release ./bin/illust-nest
 
 注意：必须先构建前端再构建后端，因为 Go embed 要求`frontend/dist`目录在编译时存在。
 
+生产启动前，必须将`config/config.prod.yaml`中的`jwt.secret`改为至少 32 字节的安全随机值。使用默认占位值、空值或过短密钥时服务会拒绝启动。存储初始化只校验`storage.main`和实际启用的`storage.backup`，未使用的 Provider 可保留空配置。
+
 ### 使用 systemd 管理服务
 
 在 Linux 服务器（包括树莓派）上，可以使用 systemd 管理 Illust Nest 服务。

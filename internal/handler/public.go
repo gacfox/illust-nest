@@ -218,10 +218,15 @@ func (h *PublicHandler) servePublicImage(c *gin.Context, prefix string, isThumbn
 	}
 	defer file.Close()
 
-	if objectInfo.ContentType != "" {
-		c.Header("Content-Type", objectInfo.ContentType)
-	} else if contentType := mime.TypeByExtension(strings.ToLower(filepath.Ext(relativePath))); contentType != "" {
-		c.Header("Content-Type", contentType)
+	contentType := objectInfo.ContentType
+	if contentType == "" {
+		contentType = mime.TypeByExtension(strings.ToLower(filepath.Ext(relativePath)))
+	}
+	contentType, inline := service.SafeImageResponseContentType(contentType)
+	c.Header("Content-Type", contentType)
+	c.Header("X-Content-Type-Options", "nosniff")
+	if !inline {
+		c.Header("Content-Disposition", "attachment")
 	}
 	c.Header("Cache-Control", "public, max-age=31536000, immutable")
 	c.Status(http.StatusOK)

@@ -1,10 +1,14 @@
 package service
 
 import (
+	"errors"
 	"illust-nest/internal/middleware"
+	"illust-nest/internal/model"
 	"illust-nest/internal/repository"
 	"sort"
 	"strings"
+
+	"gorm.io/gorm"
 )
 
 type SystemService struct {
@@ -60,21 +64,47 @@ func (s *SystemService) GetStatus() (*SystemStatus, error) {
 }
 
 func (s *SystemService) Init(req *InitRequest) (*LoginResponse, error) {
-	status, err := s.GetStatus()
-	if err != nil {
-		return nil, err
+	tx := s.userRepo.DB.Begin()
+	if tx.Error != nil {
+		return nil, tx.Error
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	// Reserve initialization before checking users. The conditional write serializes
+	// concurrent initialization attempts; any later failure rolls the reservation back.
+	result := tx.Model(&model.Setting{}).
+		Where("key = ? AND value <> ?", "initialized", "true").
+		Update("value", "true")
+	if result.Error != nil {
+		return nil, result.Error
+	}
+	if result.RowsAffected == 0 {
+		var current model.Setting
+		err := tx.Where("key = ?", "initialized").First(&current).Error
+		if err == nil {
+			return nil, &ValidationError{Message: "System already initialized", Code: 3002}
+		}
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, err
+		}
+		if err := tx.Create(&model.Setting{Key: "initialized", Value: "true"}).Error; err != nil {
+			return nil, err
+		}
 	}
 
-	if status.Initialized {
+	var userCount int64
+	if err := tx.Model(&model.User{}).Count(&userCount).Error; err != nil {
+		return nil, err
+	}
+	if userCount > 0 {
 		return nil, &ValidationError{Message: "System already initialized", Code: 3002}
 	}
 
-	user, err := s.authService.CreateUser(req.Username, req.Password)
+	user, err := s.authService.createUserWithDB(tx, req.Username, req.Password)
 	if err != nil {
 		return nil, err
 	}
-
-	if err := s.settingRepo.Set("initialized", "true"); err != nil {
+	if err := tx.Commit().Error; err != nil {
 		return nil, err
 	}
 

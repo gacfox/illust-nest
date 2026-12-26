@@ -167,19 +167,14 @@ func (s *WorkService) UpdateWork(id uint, req *UpdateWorkRequest) (*WorkInfo, er
 	if req.Description != nil {
 		work.Description = *req.Description
 	}
-	if req.Rating >= 0 {
-		work.Rating = req.Rating
+	if req.Rating != nil {
+		work.Rating = *req.Rating
 	}
 	if req.IsPublic != nil {
 		work.IsPublic = *req.IsPublic
 	}
 
-	tagIDs := req.TagIDs
-	if tagIDs == nil {
-		tagIDs = []uint{}
-	}
-
-	if err := s.workRepo.Update(work, tagIDs); err != nil {
+	if err := s.workRepo.Update(work, req.TagIDs); err != nil {
 		return nil, err
 	}
 
@@ -224,6 +219,10 @@ func (s *WorkService) BatchUpdatePublicStatus(ids []uint, isPublic bool) (int64,
 }
 
 func (s *WorkService) AddImages(workID uint, uploadedImages []*UploadedImage) ([]*ImageInfo, error) {
+	if _, err := s.workRepo.FindByID(workID, false); err != nil {
+		return nil, ErrWorkNotFound
+	}
+
 	existingCount, err := s.workRepo.FindImageCount(workID)
 	if err != nil {
 		return nil, err

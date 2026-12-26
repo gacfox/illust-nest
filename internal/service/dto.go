@@ -101,7 +101,7 @@ type CreateWorkRequest struct {
 type UpdateWorkRequest struct {
 	Title       string  `json:"title" binding:"max=200"`
 	Description *string `json:"description"`
-	Rating      int     `json:"rating" binding:"min=0,max=5"`
+	Rating      *int    `json:"rating" binding:"omitempty,min=0,max=5"`
 	IsPublic    *bool   `json:"is_public"`
 	TagIDs      []uint  `json:"tag_ids"`
 }

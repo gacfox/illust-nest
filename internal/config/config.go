@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -59,6 +60,8 @@ type StorageProviderItem struct {
 
 var GlobalConfig Config
 
+const defaultProductionJWTSecret = "CHANGE_THIS_TO_A_SECURE_RANDOM_STRING_IN_PRODUCTION"
+
 func Load(configPath string) error {
 	data, err := os.ReadFile(configPath)
 	if err != nil {
@@ -67,6 +70,12 @@ func Load(configPath string) error {
 
 	if err := yaml.Unmarshal(data, &GlobalConfig); err != nil {
 		return fmt.Errorf("failed to parse config file: %w", err)
+	}
+	if GlobalConfig.Server.Mode == "release" || os.Getenv("GIN_MODE") == "release" {
+		secret := strings.TrimSpace(GlobalConfig.JWT.Secret)
+		if secret == "" || secret == defaultProductionJWTSecret || len(secret) < 32 {
+			return fmt.Errorf("jwt.secret must be changed to a secure random value of at least 32 bytes in production")
+		}
 	}
 	if len(GlobalConfig.Storage.Providers) == 0 {
 		GlobalConfig.Storage.Providers = []StorageProviderItem{

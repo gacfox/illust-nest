@@ -145,6 +145,10 @@ func (r *WorkRepository) Update(work *model.Work, tagIDs []uint) error {
 			return err
 		}
 
+		if tagIDs == nil {
+			return nil
+		}
+
 		if err := tx.Where("work_id = ?", work.ID).Delete(&model.WorkTag{}).Error; err != nil {
 			return err
 		}
@@ -199,11 +203,25 @@ func (r *WorkRepository) BatchUpdatePublicStatus(ids []uint, isPublic bool) (int
 }
 
 func (r *WorkRepository) AddImages(workID uint, images []model.WorkImage) error {
-	for i := range images {
-		images[i].WorkID = workID
-		images[i].SortOrder = i
-	}
-	return r.DB.Create(&images).Error
+	return r.DB.Transaction(func(tx *gorm.DB) error {
+		var work model.Work
+		if err := tx.First(&work, workID).Error; err != nil {
+			return err
+		}
+
+		var maxSortOrder int
+		if err := tx.Model(&model.WorkImage{}).
+			Where("work_id = ?", workID).
+			Select("COALESCE(MAX(sort_order), -1)").
+			Scan(&maxSortOrder).Error; err != nil {
+			return err
+		}
+		for i := range images {
+			images[i].WorkID = workID
+			images[i].SortOrder = maxSortOrder + i + 1
+		}
+		return tx.Create(&images).Error
+	})
 }
 
 func (r *WorkRepository) DeleteImage(imageID uint) error {

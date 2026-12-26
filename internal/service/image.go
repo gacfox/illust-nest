@@ -12,7 +12,6 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"io"
-	"mime"
 	"mime/multipart"
 	"os"
 	"path/filepath"
@@ -109,9 +108,9 @@ func (s *ImageService) processImage(file *multipart.FileHeader) (*UploadedImage,
 	height := img.Bounds().Dy()
 
 	uuid := generateUUID()
-	ext := strings.ToLower(filepath.Ext(file.Filename))
-	if ext == "" {
-		ext = ".jpg"
+	ext, contentType, err := nativeImageMetadata(format, file.Filename)
+	if err != nil {
+		return nil, err
 	}
 	originalLogicalPath := s.getStoragePath("originals", uuid, ext)
 	thumbnailLogicalPath := s.getStoragePath("thumbnails", uuid, ".jpg")
@@ -124,7 +123,7 @@ func (s *ImageService) processImage(file *multipart.FileHeader) (*UploadedImage,
 		originalLogicalPath,
 		bytes.NewReader(originalBytes),
 		int64(len(originalBytes)),
-		contentTypeFromFilename(file.Filename),
+		contentType,
 	); err != nil {
 		return nil, err
 	}
@@ -196,9 +195,9 @@ func (s *ImageService) processImageWithImageMagick(file *multipart.FileHeader) (
 	}
 
 	uuid := generateUUID()
-	ext := strings.ToLower(filepath.Ext(file.Filename))
-	if ext == "" {
-		ext = ".psd"
+	ext, contentType, err := imageMagickOriginalMetadata(file.Filename)
+	if err != nil {
+		return nil, err
 	}
 	originalLogicalPath := s.getStoragePath("originals", uuid, ext)
 	thumbnailLogicalPath := s.getStoragePath("thumbnails", uuid, ".jpg")
@@ -209,7 +208,7 @@ func (s *ImageService) processImageWithImageMagick(file *multipart.FileHeader) (
 		originalLogicalPath,
 		bytes.NewReader(originalBytes),
 		int64(len(originalBytes)),
-		contentTypeFromFilename(file.Filename),
+		contentType,
 	); err != nil {
 		return nil, err
 	}
@@ -309,6 +308,57 @@ func (s *ImageService) DeleteImage(storagePath, thumbnailPath, transcodedPath st
 	return nil
 }
 
+func nativeImageMetadata(format, filename string) (string, string, error) {
+	switch strings.ToLower(strings.TrimSpace(format)) {
+	case "jpeg":
+		return ".jpg", "image/jpeg", nil
+	case "png":
+		if strings.EqualFold(filepath.Ext(filename), ".apng") {
+			return ".apng", "image/apng", nil
+		}
+		return ".png", "image/png", nil
+	case "gif":
+		return ".gif", "image/gif", nil
+	case "bmp":
+		return ".bmp", "image/bmp", nil
+	case "tiff":
+		return ".tiff", "image/tiff", nil
+	case "webp":
+		return ".webp", "image/webp", nil
+	default:
+		return "", "", fmt.Errorf("unsupported decoded image format: %s", format)
+	}
+}
+
+func imageMagickOriginalMetadata(filename string) (string, string, error) {
+	switch strings.ToLower(filepath.Ext(filename)) {
+	case ".psd":
+		return ".psd", "application/octet-stream", nil
+	case ".ai":
+		return ".ai", "application/postscript", nil
+	case ".heic":
+		return ".heic", "image/heic", nil
+	case ".heif":
+		return ".heif", "image/heif", nil
+	case ".avif":
+		return ".avif", "image/avif", nil
+	default:
+		return "", "", fmt.Errorf("unsupported original file extension: %s", filepath.Ext(filename))
+	}
+}
+
+func SafeImageResponseContentType(contentType string) (string, bool) {
+	normalized, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(contentType)), ";")
+	normalized = strings.TrimSpace(normalized)
+	switch normalized {
+	case "image/jpeg", "image/png", "image/apng", "image/gif", "image/webp",
+		"image/bmp", "image/x-ms-bmp", "image/tiff", "image/heic", "image/heif", "image/avif":
+		return normalized, true
+	default:
+		return "application/octet-stream", false
+	}
+}
+
 func shouldTranscodeOriginal(format, ext, contentType string) bool {
 	cleanFormat := strings.ToLower(strings.TrimSpace(format))
 	if cleanFormat == "bmp" || cleanFormat == "tiff" {
@@ -386,18 +436,4 @@ func (s *ImageService) ValidateFormat(file *multipart.FileHeader) bool {
 		}
 	}
 	return false
-}
-
-func contentTypeFromFilename(filename string) string {
-	ext := strings.ToLower(strings.TrimSpace(filepath.Ext(filename)))
-	if ext == "" {
-		return "application/octet-stream"
-	}
-	if ext == ".apng" {
-		return "image/apng"
-	}
-	if contentType := mime.TypeByExtension(ext); contentType != "" {
-		return contentType
-	}
-	return "application/octet-stream"
 }

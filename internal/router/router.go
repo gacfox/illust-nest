@@ -256,10 +256,15 @@ func serveImage(c *gin.Context, logicalPrefix, rawPath string) {
 		return
 	}
 	defer file.Close()
-	if objectInfo.ContentType != "" {
-		c.Header("Content-Type", objectInfo.ContentType)
-	} else if contentType := mime.TypeByExtension(strings.ToLower(filepath.Ext(logicalPath))); contentType != "" {
-		c.Header("Content-Type", contentType)
+	contentType := objectInfo.ContentType
+	if contentType == "" {
+		contentType = mime.TypeByExtension(strings.ToLower(filepath.Ext(logicalPath)))
+	}
+	contentType, inline := service.SafeImageResponseContentType(contentType)
+	c.Header("Content-Type", contentType)
+	c.Header("X-Content-Type-Options", "nosniff")
+	if !inline {
+		c.Header("Content-Disposition", "attachment")
 	}
 	c.Header("Cache-Control", "max-age=31536000")
 	c.Status(http.StatusOK)

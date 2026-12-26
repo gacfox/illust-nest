@@ -47,11 +47,20 @@ func GetStorageProvider() (StorageProvider, error) {
 }
 
 func newStorageProviderFromConfig() (StorageProvider, error) {
+	mainName := strings.TrimSpace(config.GlobalConfig.Storage.Main)
+	if mainName == "" {
+		return nil, errors.New("storage.main is required")
+	}
+	backupName := strings.TrimSpace(config.GlobalConfig.Storage.Backup)
+	if backupName == mainName {
+		return nil, errors.New("storage.backup cannot be the same as storage.main")
+	}
+
 	providerMap := make(map[string]StorageProvider)
 	for _, item := range config.GlobalConfig.Storage.Providers {
 		name := strings.TrimSpace(item.Name)
-		if name == "" {
-			return nil, errors.New("storage provider name is required")
+		if name == "" || (name != mainName && (backupName == "" || name != backupName)) {
+			continue
 		}
 		if _, exists := providerMap[name]; exists {
 			return nil, fmt.Errorf("duplicate storage provider name: %s", name)
@@ -64,21 +73,13 @@ func newStorageProviderFromConfig() (StorageProvider, error) {
 		providerMap[name] = provider
 	}
 
-	mainName := strings.TrimSpace(config.GlobalConfig.Storage.Main)
-	if mainName == "" {
-		return nil, errors.New("storage.main is required")
-	}
 	mainProvider, ok := providerMap[mainName]
 	if !ok {
 		return nil, fmt.Errorf("storage.main provider not found: %s", mainName)
 	}
 
-	backupName := strings.TrimSpace(config.GlobalConfig.Storage.Backup)
 	if backupName == "" {
 		return mainProvider, nil
-	}
-	if backupName == mainName {
-		return nil, errors.New("storage.backup cannot be the same as storage.main")
 	}
 	backupProvider, ok := providerMap[backupName]
 	if !ok {

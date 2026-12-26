@@ -76,6 +76,8 @@ In deployment mode, frontend static files are embedded in the binary. The server
 
 **Note:** The frontend must be built before the backend, as Go embed requires the `frontend/dist` directory to exist during compilation.
 
+Before starting in production, change `jwt.secret` in `config/config.prod.yaml` to a secure random value of at least 32 bytes. The server refuses to start with the default placeholder, an empty value, or a short secret. Storage initialization validates only `storage.main` and an enabled `storage.backup`; unused providers may remain unconfigured.
+
 ### Running as a systemd Service
 
 On Linux servers (including Raspberry Pi), you can manage Illust Nest with systemd.

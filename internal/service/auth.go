@@ -7,6 +7,7 @@ import (
 	"illust-nest/internal/repository"
 
 	"golang.org/x/crypto/bcrypt"
+	"gorm.io/gorm"
 )
 
 type AuthService struct {
@@ -80,6 +81,10 @@ func (s *AuthService) ResetPassword(id uint, newPassword string) error {
 }
 
 func (s *AuthService) CreateUser(username, password string) (*model.User, error) {
+	return s.createUserWithDB(s.userRepo.DB, username, password)
+}
+
+func (s *AuthService) createUserWithDB(db *gorm.DB, username, password string) (*model.User, error) {
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		return nil, err
@@ -89,10 +94,8 @@ func (s *AuthService) CreateUser(username, password string) (*model.User, error)
 		Username:     username,
 		PasswordHash: string(hashedPassword),
 	}
-
-	if err := s.userRepo.Create(user); err != nil {
+	if err := db.Create(user).Error; err != nil {
 		return nil, err
 	}
-
 	return user, nil
 }
