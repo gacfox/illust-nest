@@ -6,6 +6,7 @@ import remarkGfm from "remark-gfm";
 import { AdminLayout } from "@/components/AdminLayout";
 import { AuthImage } from "@/components/AuthImage";
 import { ColorPickerPanel } from "@/components/ColorPickerPanel";
+import { ColorAnalysisPanel } from "@/components/ColorAnalysisPanel";
 import { rgbaToHsva, type HSVA } from "@/lib/color";
 import { collectionService, workService } from "@/services";
 import type { Collection, Image, ImageExifInfo, Tag, Work } from "@/types/api";
@@ -28,6 +29,7 @@ import {
   FileSearch,
   Sparkles,
   Pipette,
+  Palette,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -171,6 +173,7 @@ export function WorkPreviewPage({
   const [aiMetadataPanelOpen, setAIMetadataPanelOpen] = useState(false);
   const [colorPicking, setColorPicking] = useState(false);
   const [colorPanelOpen, setColorPanelOpen] = useState(false);
+  const [colorAnalysisOpen, setColorAnalysisOpen] = useState(false);
   const [pickedColor, setPickedColor] = useState<HSVA | null>(null);
   const [pickedPixel, setPickedPixel] = useState<{
     x: number;
@@ -178,6 +181,7 @@ export function WorkPreviewPage({
   } | null>(null);
   const colorPickingRef = useRef(false);
   const colorPanelOpenRef = useRef(false);
+  const colorAnalysisOpenRef = useRef(false);
   const samplingCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -187,6 +191,10 @@ export function WorkPreviewPage({
   useEffect(() => {
     colorPanelOpenRef.current = colorPanelOpen;
   }, [colorPanelOpen]);
+
+  useEffect(() => {
+    colorAnalysisOpenRef.current = colorAnalysisOpen;
+  }, [colorAnalysisOpen]);
   const dragStart = useRef({ x: 0, y: 0 });
   const lightboxStageRef = useRef<HTMLDivElement | null>(null);
   const rafRef = useRef<number | null>(null);
@@ -537,6 +545,7 @@ export function WorkPreviewPage({
   const closeColorFeatures = () => {
     setColorPicking(false);
     setColorPanelOpen(false);
+    setColorAnalysisOpen(false);
   };
 
   const handlePickColor = (clientX: number, clientY: number) => {
@@ -573,6 +582,7 @@ export function WorkPreviewPage({
     setColorPanelOpen(true);
     setAIMetadataPanelOpen(false);
     setExifPanelOpen(false);
+    setColorAnalysisOpen(false);
     setColorPicking(false);
   };
 
@@ -752,6 +762,10 @@ export function WorkPreviewPage({
         }
         if (colorPanelOpenRef.current) {
           setColorPanelOpen(false);
+          return;
+        }
+        if (colorAnalysisOpenRef.current) {
+          setColorAnalysisOpen(false);
           return;
         }
         closeLightbox();
@@ -1263,6 +1277,23 @@ export function WorkPreviewPage({
             >
               <FileSearch className="h-4 w-4" />
             </button>
+            <button
+              onClick={() => {
+                setColorAnalysisOpen((prev) => !prev);
+                setAIMetadataPanelOpen(false);
+                setExifPanelOpen(false);
+                setColorPanelOpen(false);
+                setColorPicking(false);
+              }}
+              className={[
+                "p-2 text-white rounded-md hover:bg-white/20",
+                colorAnalysisOpen ? "bg-white/30" : "bg-white/10",
+              ].join(" ")}
+              aria-label={t("lightbox.colorAnalysis.button")}
+              title={t("lightbox.colorAnalysis.button")}
+            >
+              <Palette className="h-4 w-4" />
+            </button>
             {!publicMode && (
               <button
                 onClick={() =>
@@ -1624,6 +1655,12 @@ export function WorkPreviewPage({
               pixel={pickedPixel}
               onChange={setPickedColor}
               onClose={() => setColorPanelOpen(false)}
+            />
+          )}
+          {colorAnalysisOpen && (
+            <ColorAnalysisPanel
+              image={lightboxImgRef.current}
+              onClose={() => setColorAnalysisOpen(false)}
             />
           )}
         </div>
