@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Globe2, ImagePlus, PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
+import { Globe2, ImagePlus, PanelLeftClose, PanelLeftOpen, Search, Upload } from "lucide-react";
 import { useCycleTheme } from "@/hooks/useCycleTheme";
 import { useTranslation } from "react-i18next";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -77,7 +77,8 @@ export function WorkspaceShell() {
         </button>
         <div className="flex shrink-0 items-center gap-1">
           {status?.public_gallery_enabled && <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="size-8 text-muted-foreground" asChild><Link to="/public/works" aria-label={t("workspace.publicGallery")}><Globe2 className="size-4" /></Link></Button></TooltipTrigger><TooltipContent>{t("workspace.publicGallery")}</TooltipContent></Tooltip>}
-          <Button size="sm" className="mr-1 h-8 gap-1.5 px-3 text-xs" onClick={() => navigate("/works/create")}><ImagePlus className="size-3.5" />{t("workspace.importWork")}</Button>
+          <Button size="sm" className="h-8 gap-1.5 px-3 text-xs" onClick={() => navigate("/works/create")}><ImagePlus className="size-3.5" />{t("works.newWork")}</Button>
+          <Button size="sm" variant="outline" className="mr-1 h-8 gap-1.5 px-3 text-xs" onClick={() => navigate("/imports/new")}><Upload className="size-3.5" />{t("workspace.import")}</Button>
           <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="size-8 text-muted-foreground" onClick={toggleTheme} aria-label={toggleLabel}><ThemeIcon className="size-4" /></Button></TooltipTrigger><TooltipContent>{toggleLabel}</TooltipContent></Tooltip>
         </div>
       </header>

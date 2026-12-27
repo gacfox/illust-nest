@@ -22,31 +22,36 @@ func NewWorkRepository(db *gorm.DB) *WorkRepository {
 
 func (r *WorkRepository) Create(work *model.Work) error {
 	return r.DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Omit("Images", "Tags").Create(work).Error; err != nil {
+		return r.CreateWithTx(tx, work)
+	})
+}
+
+// CreateWithTx creates a work and its associations using an existing transaction.
+func (r *WorkRepository) CreateWithTx(tx *gorm.DB, work *model.Work) error {
+	if err := tx.Omit("Images", "Tags").Create(work).Error; err != nil {
+		return err
+	}
+	for i := range work.Images {
+		work.Images[i].WorkID = work.ID
+		work.Images[i].SortOrder = i
+	}
+	if len(work.Images) > 0 {
+		if err := tx.Create(&work.Images).Error; err != nil {
 			return err
 		}
-		for i := range work.Images {
-			work.Images[i].WorkID = work.ID
-			work.Images[i].SortOrder = i
+	}
+	if len(work.Tags) > 0 {
+		var tagIds []uint
+		for _, tag := range work.Tags {
+			tagIds = append(tagIds, tag.ID)
 		}
-		if len(work.Images) > 0 {
-			if err := tx.Create(&work.Images).Error; err != nil {
+		for _, tagID := range tagIds {
+			if err := tx.Create(&model.WorkTag{WorkID: work.ID, TagID: tagID}).Error; err != nil {
 				return err
 			}
 		}
-		if len(work.Tags) > 0 {
-			var tagIds []uint
-			for _, tag := range work.Tags {
-				tagIds = append(tagIds, tag.ID)
-			}
-			for _, tagID := range tagIds {
-				if err := tx.Create(&model.WorkTag{WorkID: work.ID, TagID: tagID}).Error; err != nil {
-					return err
-				}
-			}
-		}
-		return nil
-	})
+	}
+	return nil
 }
 
 func (r *WorkRepository) FindByID(id uint, fullDetails bool) (*model.Work, error) {

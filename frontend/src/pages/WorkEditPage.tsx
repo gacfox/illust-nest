@@ -11,8 +11,10 @@ import { toast } from "sonner";
 import { CircleHelp, Eye, Loader2, Save } from "lucide-react";
 
 import { useWorkspace } from "@/components/workspace/useWorkspace";
+import { useImportText } from "@/components/imports/i18n";
 import { DuplicateDialog } from "@/components/upload/DuplicateDialog";
 import { ExistingImageGrid } from "@/components/upload/ExistingImageGrid";
+import { ImportItemPicker } from "@/components/upload/ImportItemPicker";
 import { MetadataForm } from "@/components/upload/MetadataForm";
 import { UploadQueue } from "@/components/upload/UploadQueue";
 import { useUploadText } from "@/components/upload/i18n";
@@ -27,7 +29,8 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useUploadQueue, type UploadItem } from "@/hooks/useUploadQueue";
-import { tagService, workService } from "@/services";
+import { importService, tagService, workService } from "@/services";
+import type { ImportItem } from "@/types/import";
 import type {
   AIImageMetadata,
   DuplicateImageInfo,
@@ -58,6 +61,22 @@ type EditSource = {
   from?: string;
   collectionId?: number;
 };
+
+type CreateSource = "local" | "import";
+
+function parseImportItemIds(value: string | null): number[] {
+  if (!value) return [];
+  return Array.from(
+    new Set(
+      value
+        .split(",")
+        .map((part) => part.trim())
+        .filter((part) => /^[1-9]\d*$/.test(part))
+        .map(Number)
+        .filter((itemId) => Number.isSafeInteger(itemId)),
+    ),
+  );
+}
 
 function sameNumberSet(left: number[], right: number[]): boolean {
   if (left.length !== right.length) return false;
@@ -97,6 +116,7 @@ function appendUploads(formData: FormData, uploads: UploadItem[]) {
 export function WorkEditPage() {
   const { t } = useTranslation();
   const uploadText = useUploadText();
+  const importText = useImportText();
   const navigate = useNavigate();
   const location = useLocation();
   const { id } = useParams();
@@ -109,7 +129,24 @@ export function WorkEditPage() {
     ready: uploadsReady,
     clear: clearNewUploads,
   } = uploadQueue;
+  const preselectedImportItemIds = useMemo(
+    () =>
+      isNew
+        ? parseImportItemIds(new URLSearchParams(location.search).get("items"))
+        : [],
+    [isNew, location.search],
+  );
 
+  const [createSource, setCreateSource] = useState<CreateSource>(() =>
+    preselectedImportItemIds.length > 0 ? "import" : "local",
+  );
+  const [selectedImportItemIds, setSelectedImportItemIds] = useState<number[]>(
+    preselectedImportItemIds,
+  );
+  const [selectedImportItems, setSelectedImportItems] = useState<ImportItem[]>(
+    [],
+  );
+  const [importRefreshToken, setImportRefreshToken] = useState(0);
   const [loading, setLoading] = useState(!isNew);
   const [loadError, setLoadError] = useState("");
   const [work, setWork] = useState<WorkDetail | null>(null);
@@ -229,6 +266,12 @@ export function WorkEditPage() {
     void loadData(true);
   }, [clearNewUploads, workId, isNew, loadData]);
 
+  useEffect(() => {
+    if (!isNew || preselectedImportItemIds.length === 0) return;
+    setCreateSource("import");
+    setSelectedImportItemIds(preselectedImportItemIds);
+  }, [isNew, preselectedImportItemIds]);
+
   const originalImageOrder = useMemo(
     () =>
       [...(work?.images ?? [])]
@@ -254,7 +297,11 @@ export function WorkEditPage() {
         !sameNumberSet(selectedTagIds, originalTagIds));
   const orderDirty =
     !isNew && !sameOrder(imageOrder, originalImageOrder);
-  const isDirty = fieldsDirty || orderDirty || newUploads.length > 0;
+  const isDirty =
+    fieldsDirty ||
+    orderDirty ||
+    newUploads.length > 0 ||
+    (isNew && selectedImportItemIds.length > 0);
 
   useEffect(() => {
     if (!isDirty && !saving) return;
@@ -330,24 +377,33 @@ export function WorkEditPage() {
 
   const allUploadsReady =
     newUploads.length === 0 || (uploadsReady && !uploadQueue.hasHashErrors);
+  const activeImagesReady = isNew
+    ? createSource === "local"
+      ? newUploads.length > 0 && allUploadsReady
+      : selectedImportItemIds.length > 0
+    : allUploadsReady;
   const canSave =
     title.trim().length > 0 &&
     !saving &&
     !loading &&
     isDirty &&
-    allUploadsReady &&
-    (isNew ? newUploads.length > 0 : Boolean(work) && Number.isFinite(workId));
+    activeImagesReady &&
+    (isNew || Boolean(work) && Number.isFinite(workId));
 
   const stageLabel = useCallback(
     (stage: SaveStage): string => {
       if (stage === "duplicates") return uploadText("stepDuplicates");
-      if (stage === "create") return uploadText("stepCreate");
+      if (stage === "create") {
+        return isNew && createSource === "import"
+          ? importText("createWork")
+          : uploadText("stepCreate");
+      }
       if (stage === "details") return uploadText("stepDetails");
       if (stage === "order") return uploadText("stepOrder");
       if (stage === "upload") return uploadText("stepUpload");
       return "";
     },
-    [uploadText],
+    [createSource, importText, isNew, uploadText],
   );
 
   const executeSave = async (skipDuplicateCheck = false) => {
@@ -357,21 +413,28 @@ export function WorkEditPage() {
     setSaveError("");
     setFailedStage("idle");
     setPartialSaveWarning(false);
-    let currentStage: SaveStage =
-      newUploads.length > 0 && !skipDuplicateCheck
-        ? "duplicates"
-        : isNew
-          ? "create"
-          : "details";
+    const isImportCreate = isNew && createSource === "import";
+    const duplicateHashes = Array.from(
+      new Set(
+        isImportCreate
+          ? selectedImportItems.map((item) => item.image_hash).filter(Boolean)
+          : newUploads.map((item) => item.imageHash).filter(Boolean),
+      ),
+    );
+    const shouldCheckDuplicates =
+      duplicateHashes.length > 0 && !skipDuplicateCheck;
+    let currentStage: SaveStage = shouldCheckDuplicates
+      ? "duplicates"
+      : isNew
+        ? "create"
+        : "details";
     let completedMutation = false;
 
     try {
-      if (newUploads.length > 0 && !skipDuplicateCheck) {
+      if (shouldCheckDuplicates) {
         setSaveStage("duplicates");
         const duplicateResponse = await workService.checkDuplicateImages({
-          image_hashes: Array.from(
-            new Set(newUploads.map((item) => item.imageHash).filter(Boolean)),
-          ),
+          image_hashes: duplicateHashes,
           ...(isNew ? {} : { exclude_work_id: workId }),
         });
         if (duplicateResponse.data.code !== 0) {
@@ -389,23 +452,49 @@ export function WorkEditPage() {
       if (isNew) {
         currentStage = "create";
         setSaveStage("create");
-        const formData = new FormData();
-        formData.append("title", title.trim());
-        if (description) formData.append("description", description);
-        formData.append("rating", String(rating));
-        formData.append("is_public", String(isPublic));
-        if (selectedTagIds.length > 0) {
-          formData.append("tag_ids", selectedTagIds.join(","));
+        let createdId: number | undefined;
+        if (createSource === "import") {
+          const createResponse = await importService.createWork({
+            title: title.trim(),
+            description,
+            rating,
+            is_public: isPublic,
+            tag_ids: selectedTagIds,
+            item_ids: selectedImportItemIds,
+          });
+          if (createResponse.data.code !== 0) {
+            throw new Error(
+              createResponse.data.message ||
+                t("works.importSource.createFailed", {
+                  defaultValue:
+                    "Failed to create from pending images. They may already have been used; refresh the list and select them again.",
+                }),
+            );
+          }
+          createdId = createResponse.data.data?.id;
+        } else {
+          const formData = new FormData();
+          formData.append("title", title.trim());
+          if (description) formData.append("description", description);
+          formData.append("rating", String(rating));
+          formData.append("is_public", String(isPublic));
+          if (selectedTagIds.length > 0) {
+            formData.append("tag_ids", selectedTagIds.join(","));
+          }
+          appendUploads(formData, newUploads);
+          const createResponse = await workService.create(formData);
+          if (createResponse.data.code !== 0) {
+            throw new Error(
+              createResponse.data.message || t("works.createFailed"),
+            );
+          }
+          createdId = createResponse.data.data?.id;
         }
-        appendUploads(formData, newUploads);
-        const createResponse = await workService.create(formData);
-        if (createResponse.data.code !== 0) {
-          throw new Error(createResponse.data.message || t("works.createFailed"));
-        }
-        const createdId = createResponse.data.data?.id;
         if (!createdId) throw new Error(t("works.createFailed"));
 
         clearNewUploads();
+        setSelectedImportItemIds([]);
+        setSelectedImportItems([]);
         void Promise.resolve(openWork(createdId, title.trim())).catch((error) => {
           console.error("Failed to open created work in workspace", error);
         });
@@ -468,9 +557,24 @@ export function WorkEditPage() {
       toast.success(t("works.saveSuccess"));
     } catch (error) {
       console.error("Failed to save work", error);
+      const importCreateFailed =
+        isNew && createSource === "import" && currentStage === "create";
+      const message = getErrorMessage(
+        error,
+        importCreateFailed
+          ? t("works.importSource.createFailed", {
+              defaultValue:
+                "Failed to create from pending images. They may already have been used; refresh the list and select them again.",
+            })
+          : t("works.saveFailed"),
+      );
       setFailedStage(currentStage);
-      setSaveError(getErrorMessage(error, t("works.saveFailed")));
+      setSaveError(message);
       setPartialSaveWarning(!isNew && completedMutation);
+      if (importCreateFailed) {
+        setImportRefreshToken((previous) => previous + 1);
+        toast.error(message);
+      }
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -643,19 +747,61 @@ export function WorkEditPage() {
               onDelete={deleteImage}
             />
           )}
-          <UploadQueue
-            items={newUploads}
-            isNew={isNew}
-            disabled={saving}
-            hashingCount={uploadQueue.hashingCount}
-            onAddFiles={uploadQueue.addFiles}
-            onRemove={uploadQueue.remove}
-            onMove={uploadQueue.move}
-            onEditMetadata={(uploadId) =>
-              setMetadataTarget({ kind: "new", uploadId })
-            }
-            onRetryHash={uploadQueue.retryHash}
-          />
+          {isNew && (
+            <div
+              className="inline-flex max-w-full rounded-md bg-muted p-1"
+              role="group"
+              aria-label={t("works.fields.images")}
+            >
+              <Button
+                type="button"
+                variant={createSource === "local" ? "default" : "ghost"}
+                size="sm"
+                disabled={saving}
+                aria-pressed={createSource === "local"}
+                onClick={() => setCreateSource("local")}
+              >
+                {t("works.importSource.localUpload", {
+                  defaultValue: "Local upload",
+                })}
+              </Button>
+              <Button
+                type="button"
+                variant={createSource === "import" ? "default" : "ghost"}
+                size="sm"
+                disabled={saving}
+                aria-pressed={createSource === "import"}
+                onClick={() => setCreateSource("import")}
+              >
+                {t("works.importSource.fromPending", {
+                  defaultValue: "Select from pending",
+                })}
+              </Button>
+            </div>
+          )}
+          {!isNew || createSource === "local" ? (
+            <UploadQueue
+              items={newUploads}
+              isNew={isNew}
+              disabled={saving}
+              hashingCount={uploadQueue.hashingCount}
+              onAddFiles={uploadQueue.addFiles}
+              onRemove={uploadQueue.remove}
+              onMove={uploadQueue.move}
+              onEditMetadata={(uploadId) =>
+                setMetadataTarget({ kind: "new", uploadId })
+              }
+              onRetryHash={uploadQueue.retryHash}
+            />
+          ) : (
+            <ImportItemPicker
+              selectedIds={selectedImportItemIds}
+              onSelectionChange={setSelectedImportItemIds}
+              onSelectedItemsChange={setSelectedImportItems}
+              disabled={saving}
+              refreshToken={importRefreshToken}
+            />
+          )}
         </main>
 
         <aside className="space-y-4 border-t border-border pt-4 lg:sticky lg:top-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">

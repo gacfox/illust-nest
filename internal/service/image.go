@@ -12,6 +12,7 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"io"
+	"mime"
 	"mime/multipart"
 	"os"
 	"path/filepath"
@@ -30,6 +31,17 @@ const (
 	thumbnailMaxWidth            = 400
 	thumbnailQuality             = 85
 )
+
+var supportedImageExtensions = map[string]struct{}{
+	".jpg": {}, ".jpeg": {}, ".png": {}, ".apng": {}, ".gif": {},
+	".webp": {}, ".bmp": {}, ".dib": {}, ".tif": {}, ".tiff": {},
+	".psd": {}, ".ai": {}, ".heic": {}, ".heif": {}, ".avif": {},
+}
+
+func IsSupportedImageFilename(filename string) bool {
+	_, ok := supportedImageExtensions[strings.ToLower(filepath.Ext(filename))]
+	return ok
+}
 
 var allowedUploadFormats = map[string]struct{}{
 	"image/jpeg":              {},
@@ -79,15 +91,6 @@ func (s *ImageService) UploadImages(files []*multipart.FileHeader) ([]*UploadedI
 }
 
 func (s *ImageService) processImage(file *multipart.FileHeader) (*UploadedImage, error) {
-	if shouldUseImageMagickForUpload(file) {
-		return s.processImageWithImageMagick(file)
-	}
-
-	storage, err := GetStorageProvider()
-	if err != nil {
-		return nil, err
-	}
-
 	src, err := file.Open()
 	if err != nil {
 		return nil, err
@@ -95,6 +98,39 @@ func (s *ImageService) processImage(file *multipart.FileHeader) (*UploadedImage,
 	defer src.Close()
 
 	originalBytes, err := io.ReadAll(src)
+	if err != nil {
+		return nil, err
+	}
+	return s.processImageBytes(originalBytes, file.Filename, file.Header.Get("Content-Type"), file.Size)
+}
+
+// ProcessImportFile processes one persisted import source through the same
+// original/thumbnail/transcode pipeline used by direct work uploads.
+func (s *ImageService) ProcessImportFile(path, originalFilename string) (*UploadedImage, error) {
+	src, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer src.Close()
+
+	info, err := src.Stat()
+	if err != nil {
+		return nil, err
+	}
+	originalBytes, err := io.ReadAll(src)
+	if err != nil {
+		return nil, err
+	}
+	contentType := mime.TypeByExtension(strings.ToLower(filepath.Ext(originalFilename)))
+	return s.processImageBytes(originalBytes, originalFilename, contentType, info.Size())
+}
+
+func (s *ImageService) processImageBytes(originalBytes []byte, filename, contentType string, fileSize int64) (_ *UploadedImage, returnErr error) {
+	if shouldUseImageMagick(filename, contentType) {
+		return s.processImageWithImageMagick(originalBytes, filename, fileSize)
+	}
+
+	storage, err := GetStorageProvider()
 	if err != nil {
 		return nil, err
 	}
@@ -108,22 +144,32 @@ func (s *ImageService) processImage(file *multipart.FileHeader) (*UploadedImage,
 	height := img.Bounds().Dy()
 
 	uuid := generateUUID()
-	ext, contentType, err := nativeImageMetadata(format, file.Filename)
+	ext, originalContentType, err := nativeImageMetadata(format, filename)
 	if err != nil {
 		return nil, err
 	}
 	originalLogicalPath := s.getStoragePath("originals", uuid, ext)
 	thumbnailLogicalPath := s.getStoragePath("thumbnails", uuid, ".jpg")
 	transcodedLogicalPath := ""
-	if shouldTranscodeOriginal(format, ext, file.Header.Get("Content-Type")) {
+	if shouldTranscodeOriginal(format, ext, contentType) {
 		transcodedLogicalPath = s.getStoragePath("transcoded", uuid+"-transcoded", ".jpg")
 	}
+	defer func() {
+		if returnErr == nil {
+			return
+		}
+		for _, logicalPath := range []string{originalLogicalPath, thumbnailLogicalPath, transcodedLogicalPath} {
+			if logicalPath != "" {
+				_ = storage.Delete(context.Background(), logicalPath)
+			}
+		}
+	}()
 	if err := storage.Put(
 		context.Background(),
 		originalLogicalPath,
 		bytes.NewReader(originalBytes),
 		int64(len(originalBytes)),
-		contentType,
+		originalContentType,
 	); err != nil {
 		return nil, err
 	}
@@ -163,14 +209,14 @@ func (s *ImageService) processImage(file *multipart.FileHeader) (*UploadedImage,
 		StoragePath:      originalLogicalPath,
 		ThumbnailPath:    thumbnailLogicalPath,
 		TranscodedPath:   transcodedLogicalPath,
-		FileSize:         file.Size,
+		FileSize:         fileSize,
 		Width:            width,
 		Height:           height,
-		OriginalFilename: file.Filename,
+		OriginalFilename: filename,
 	}, nil
 }
 
-func (s *ImageService) processImageWithImageMagick(file *multipart.FileHeader) (*UploadedImage, error) {
+func (s *ImageService) processImageWithImageMagick(originalBytes []byte, filename string, fileSize int64) (_ *UploadedImage, returnErr error) {
 	cfg, err := s.getImageMagickSettings()
 	if err != nil {
 		return nil, err
@@ -179,29 +225,27 @@ func (s *ImageService) processImageWithImageMagick(file *multipart.FileHeader) (
 		return nil, errors.New("ImageMagick integration is disabled. Please enable it in System Settings")
 	}
 
-	src, err := file.Open()
-	if err != nil {
-		return nil, err
-	}
-	defer src.Close()
-
 	storage, err := GetStorageProvider()
-	if err != nil {
-		return nil, err
-	}
-	originalBytes, err := io.ReadAll(src)
 	if err != nil {
 		return nil, err
 	}
 
 	uuid := generateUUID()
-	ext, contentType, err := imageMagickOriginalMetadata(file.Filename)
+	ext, contentType, err := imageMagickOriginalMetadata(filename)
 	if err != nil {
 		return nil, err
 	}
 	originalLogicalPath := s.getStoragePath("originals", uuid, ext)
 	thumbnailLogicalPath := s.getStoragePath("thumbnails", uuid, ".jpg")
 	transcodedLogicalPath := s.getStoragePath("transcoded", uuid+"-transcoded", ".jpg")
+	defer func() {
+		if returnErr == nil {
+			return
+		}
+		for _, logicalPath := range []string{originalLogicalPath, thumbnailLogicalPath, transcodedLogicalPath} {
+			_ = storage.Delete(context.Background(), logicalPath)
+		}
+	}()
 
 	if err := storage.Put(
 		context.Background(),
@@ -273,10 +317,10 @@ func (s *ImageService) processImageWithImageMagick(file *multipart.FileHeader) (
 		StoragePath:      originalLogicalPath,
 		ThumbnailPath:    thumbnailLogicalPath,
 		TranscodedPath:   transcodedLogicalPath,
-		FileSize:         file.Size,
+		FileSize:         fileSize,
 		Width:            width,
 		Height:           height,
-		OriginalFilename: file.Filename,
+		OriginalFilename: filename,
 	}, nil
 }
 
@@ -399,8 +443,12 @@ func (s *ImageService) getImageMagickSettings() (*imageMagickSettings, error) {
 }
 
 func shouldUseImageMagickForUpload(file *multipart.FileHeader) bool {
-	ext := strings.ToLower(filepath.Ext(file.Filename))
-	contentType := strings.ToLower(strings.TrimSpace(file.Header.Get("Content-Type")))
+	return shouldUseImageMagick(file.Filename, file.Header.Get("Content-Type"))
+}
+
+func shouldUseImageMagick(filename, rawContentType string) bool {
+	ext := strings.ToLower(filepath.Ext(filename))
+	contentType := strings.ToLower(strings.TrimSpace(rawContentType))
 	switch ext {
 	case ".psd", ".ai", ".heic", ".heif", ".avif":
 		return true

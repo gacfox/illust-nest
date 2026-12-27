@@ -97,6 +97,8 @@ func AutoMigrate() error {
 		&model.WorkTag{},
 		&model.Collection{},
 		&model.CollectionWork{},
+		&model.ImportBatch{},
+		&model.ImportItem{},
 	)
 }
 

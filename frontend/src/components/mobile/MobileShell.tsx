@@ -1,4 +1,4 @@
-import { FolderOpen, Images, Tags, UserRound } from "lucide-react";
+import { FolderOpen, Images, Inbox, Tags, Upload, UserRound } from "lucide-react";
 import { useCycleTheme } from "@/hooks/useCycleTheme";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
@@ -24,6 +24,8 @@ export default function MobileShell({ publicMode = false, children }: MobileShel
 
   const section = location.pathname.split("/")[1];
   const title = section === "collections" ? t("nav.collections")
+    : section === "inbox" ? t("workspace.inbox")
+      : section === "imports" ? t("workspace.importQuick")
     : section === "tags" ? t("nav.tags")
       : section === "statistics" ? t("nav.statistics")
         : section === "settings" ? t("nav.settings")
@@ -36,7 +38,9 @@ export default function MobileShell({ publicMode = false, children }: MobileShel
           <img src="/logo.png" alt="" className="size-7 shrink-0 rounded-md object-cover" />
           <span className="truncate text-sm font-semibold">{siteTitle}</span>
         </Link>
-        <span className="ml-auto shrink-0 text-xs text-muted-foreground">{title}</span>
+        <Button asChild variant="ghost" size="icon" className="ml-auto size-8 shrink-0 text-muted-foreground"><Link to="/inbox" aria-label={t("workspace.inbox")} title={t("workspace.inbox")}><Inbox className="size-4" /></Link></Button>
+        <Button asChild variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground"><Link to="/imports/new" aria-label={t("workspace.import")} title={t("workspace.import")}><Upload className="size-4" /></Link></Button>
+        <span className="shrink-0 text-xs text-muted-foreground">{title}</span>
         <Button variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground" onClick={toggleTheme} aria-label={toggleLabel} title={toggleLabel}>
           <ThemeIcon className="size-4" />
         </Button>
@@ -50,7 +54,7 @@ export default function MobileShell({ publicMode = false, children }: MobileShel
             { to: "/tags", label: t("nav.tags"), icon: Tags, key: "tags" },
             { to: "/settings", label: t("workspace.account"), icon: UserRound, key: "settings" },
           ].map(({ to, label, icon: Icon, key }) => {
-            const active = key === "works" ? section === "" || section === "works" : section === key;
+            const active = key === "works" ? section === "" || section === "works" || section === "inbox" || section === "imports" : section === key;
             return <NavLink key={key} to={to} className={cn("flex min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[10px] text-muted-foreground", active && "text-foreground")}>
               <Icon className="size-5" /><span className="max-w-full truncate px-1">{label}</span>
             </NavLink>;

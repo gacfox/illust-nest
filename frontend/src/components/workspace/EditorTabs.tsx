@@ -21,6 +21,8 @@ export function EditorTabs() {
   else if (section === "tags") homeTitle = t("nav.tags");
   else if (section === "statistics") homeTitle = t("nav.statistics");
   else if (section === "settings") homeTitle = t("nav.settings");
+  else if (section === "inbox") homeTitle = t("workspace.inbox");
+  else if (section === "imports") homeTitle = t("workspace.importQuick");
   else if (location.pathname === "/works/create") homeTitle = t("works.create");
   else if (params.get("rating_min") === "5") homeTitle = t("workspace.highRated");
   else if (params.get("public") === "public") homeTitle = t("workspace.publicWorks");

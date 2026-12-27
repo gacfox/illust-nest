@@ -20,12 +20,13 @@ import { MobileDesktopAction } from "@/components/mobile/MobileDesktopAction";
 const ApiDocsPage = lazy(() => import("@/pages/ApiDocsPage"));
 const MobileLibrary = lazy(() => import("@/components/responsive/ResponsiveLibrary").then((module) => ({ default: module.ResponsiveLibrary })));
 const MobileWorkPreview = lazy(() => import("@/components/mobile/MobileWorkPreview").then((module) => ({ default: module.MobileWorkPreview })));
+const ImportPage = lazy(() => import("@/pages/ImportPage").then((module) => ({ default: module.ImportPage })));
+const InboxPage = lazy(() => import("@/pages/InboxPage").then((module) => ({ default: module.InboxPage })));
 const MobileCollectionsPage = lazy(() => import("@/components/mobile/MobileCollectionsPage").then((module) => ({ default: module.MobileCollectionsPage })));
 const MobileCollectionWorksPage = lazy(() => import("@/components/mobile/MobileCollectionWorksPage").then((module) => ({ default: module.MobileCollectionWorksPage })));
 const MobileTagsPage = lazy(() => import("@/components/mobile/MobileTagsPage").then((module) => ({ default: module.MobileTagsPage })));
 const MobileStatisticsPage = lazy(() => import("@/components/mobile/MobileStatisticsPage").then((module) => ({ default: module.MobileStatisticsPage })));
 const MobilePreferencesPage = lazy(() => import("@/components/mobile/MobilePreferencesPage").then((module) => ({ default: module.MobilePreferencesPage })));
-const MobileCreateNotice = lazy(() => import("@/components/responsive/ResponsiveLibrary").then((module) => ({ default: module.MobileCreateNotice })));
 const MobileEditRedirect = lazy(() => import("@/components/responsive/ResponsiveLibrary").then((module) => ({ default: module.MobileEditRedirect })));
 
 function PreviewRoute({ publicMode = false }: { publicMode?: boolean }) {
@@ -40,7 +41,9 @@ export function RoutesView() {
     <Route element={<RequireAuth><ResponsiveShell /></RequireAuth>}>
       <Route path="/" element={<ResponsivePage mobile={<MobileLibrary />}><HomePage /></ResponsivePage>} />
       <Route path="/works/new" element={<Navigate to="/works/create" replace />} />
-      <Route path="/works/create" element={<ResponsivePage mobile={<MobileCreateNotice />}><WorkEditPage /></ResponsivePage>} />
+      <Route path="/works/create" element={<WorkEditPage />} />
+      <Route path="/imports/new" element={<Suspense fallback={null}><ImportPage /></Suspense>} />
+      <Route path="/inbox" element={<Suspense fallback={null}><InboxPage /></Suspense>} />
       <Route path="/works/:id/preview" element={<PreviewRoute />} />
       <Route path="/works/:id" element={<ResponsivePage mobile={<MobileEditRedirect />}><WorkEditPage /></ResponsivePage>} />
       <Route path="/works/export" element={<Navigate to="/settings" replace />} />

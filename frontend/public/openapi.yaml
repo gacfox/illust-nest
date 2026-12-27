@@ -29,6 +29,7 @@ tags:
   - name: Collections
   - name: Images
   - name: Public
+  - name: Imports
 security:
   - BearerAuth: []
 paths:
@@ -950,6 +951,107 @@ paths:
           $ref: '#/components/responses/ImageBinary'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/imports:
+    get:
+      tags: [Imports]
+      summary: List import items and batches
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+    post:
+      tags: [Imports]
+      summary: Upload images or a ZIP archive for asynchronous processing
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ImportUploadMultipart'
+      responses:
+        '202':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/imports/summary:
+    get:
+      tags: [Imports]
+      summary: Get ready, failed, and processing item counts
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+  /api/imports/{id}:
+    get:
+      tags: [Imports]
+      summary: Get an import batch
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Imports]
+      summary: Delete an import batch and its unconsumed files
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/imports/{id}/retry:
+    post:
+      tags: [Imports]
+      summary: Retry failed items in an import batch
+      parameters:
+        - $ref: '#/components/parameters/ID'
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/imports/items/{itemId}:
+    delete:
+      tags: [Imports]
+      summary: Delete an unconsumed import item
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          $ref: '#/components/responses/JsonSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/works/from-import:
+    post:
+      tags: [Works, Imports]
+      summary: Create a work from ready import items
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWorkFromImportRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/WorkSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
 components:
   securitySchemes:
     BearerAuth:
@@ -1064,6 +1166,12 @@ components:
             $ref: '#/components/schemas/APIResponse'
     BadRequest:
       description: Invalid request.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIResponse'
+    Conflict:
+      description: The resource was already consumed or is in a conflicting state.
       content:
         application/json:
           schema:
@@ -1359,6 +1467,133 @@ components:
           format: date-time
         work_count:
           type: integer
+    ImportUploadMultipart:
+      type: object
+      properties:
+        files:
+          type: array
+          items:
+            type: string
+            format: binary
+        archive:
+          type: string
+          format: binary
+      description: Multiple image files, or one ZIP archive containing images.
+    ImportBatch:
+      type: object
+      properties:
+        id:
+          type: integer
+        kind:
+          type: string
+          enum: [images, zip]
+        status:
+          type: string
+          enum: [queued, processing, completed, partial, failed]
+        original_filename:
+          type: string
+        total_count:
+          type: integer
+        ready_count:
+          type: integer
+        failed_count:
+          type: integer
+        error:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+    ImportItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        batch_id:
+          type: integer
+        original_filename:
+          type: string
+        storage_path:
+          type: string
+        thumbnail_path:
+          type: string
+        transcoded_path:
+          type: string
+        image_hash:
+          type: string
+        file_size:
+          type: integer
+          format: int64
+        width:
+          type: integer
+        height:
+          type: integer
+        status:
+          type: string
+          enum: [queued, processing, ready, failed, consumed]
+        error:
+          type: string
+        sort_order:
+          type: integer
+        consumed_work_id:
+          type: integer
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ImportListResult:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportItem'
+        batches:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportBatch'
+    ImportSummary:
+      type: object
+      properties:
+        ready_count:
+          type: integer
+        failed_count:
+          type: integer
+        processing_count:
+          type: integer
+    CreateWorkFromImportRequest:
+      type: object
+      required: [title, item_ids]
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+        rating:
+          type: integer
+          minimum: 0
+          maximum: 5
+        is_public:
+          type: boolean
+        tag_ids:
+          type: array
+          items:
+            type: integer
+        item_ids:
+          type: array
+          minItems: 1
+          items:
+            type: integer
     Work:
       type: object
       properties:

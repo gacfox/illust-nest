@@ -41,6 +41,7 @@ func Setup() *gin.Engine {
 	resourceAuth := middleware.AuthWithAPIKey(apiKeyService)
 	systemHandler := setupSystem()
 	workHandler := setupWork()
+	importHandler := setupImport()
 	publicHandler := setupPublic()
 	tagHandler := setupTag()
 	collectionHandler := setupCollection()
@@ -105,6 +106,7 @@ func Setup() *gin.Engine {
 	{
 		works := api.Group("/works")
 		{
+			works.POST("/from-import", importHandler.CreateWork)
 			works.GET("", workHandler.List)
 			works.GET("/export/images", workHandler.ExportImages)
 			works.POST("/images/duplicates", workHandler.CheckDuplicateImages)
@@ -120,6 +122,17 @@ func Setup() *gin.Engine {
 			works.DELETE("/:id/images/:imageId", workHandler.DeleteImage)
 			works.PUT("/:id/images/order", workHandler.UpdateImageOrder)
 			works.PUT("/:id/images/:imageId/ai-metadata", workHandler.UpdateImageAIMetadata)
+		}
+
+		imports := api.Group("/imports")
+		{
+			imports.POST("", importHandler.Upload)
+			imports.GET("", importHandler.List)
+			imports.GET("/summary", importHandler.Summary)
+			imports.GET("/:id", importHandler.Get)
+			imports.POST("/:id/retry", importHandler.Retry)
+			imports.DELETE("/:id", importHandler.Delete)
+			imports.DELETE("/items/:itemId", importHandler.DeleteItem)
 		}
 
 		tags := api.Group("/tags")
@@ -199,6 +212,18 @@ func setupWork() *handler.WorkHandler {
 	imageService := service.NewImageService(settingRepo)
 	workService := service.NewWorkService(workRepo, tagRepo, imageService)
 	return handler.NewWorkHandler(workService, imageService)
+}
+
+func setupImport() *handler.ImportHandler {
+	importRepo := repository.NewImportRepository(database.DB)
+	workRepo := repository.NewWorkRepository(database.DB)
+	tagRepo := repository.NewTagRepository(database.DB)
+	settingRepo := repository.NewSettingRepository(database.DB)
+	imageService := service.NewImageService(settingRepo)
+	workService := service.NewWorkService(workRepo, tagRepo, imageService)
+	importService := service.NewImportService(importRepo, workService, imageService)
+	service.StartImportWorker(importService)
+	return handler.NewImportHandler(importService)
 }
 
 func setupPublic() *handler.PublicHandler {

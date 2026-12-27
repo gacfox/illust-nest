@@ -7,6 +7,7 @@ A lightweight, self-hosted single-user illustration and photo gallery management
 ## Core Features
 
 - Designer Workspace: VS Code-inspired activity bar, resource sidebar, multi-work tabs, command palette, and image inspector, with grid/list views, density options, light/dark themes, and workspace restoration
+- Quick Import & Inbox: Upload multiple images or ZIP files with real progress, asynchronous single-worker decoding and thumbnails, and retryable failures; review pending images before creating works, reusing processed files without re-uploading
 - Authentication: Single admin user (JWT-based)
 - API Key Management & API Documentation: Create multiple named, permanent API keys for administrator-level resource API access, with last-used tracking, instant revocation, and built-in OpenAPI / Scalar documentation; full keys are shown only once and only hashes are stored on the server
 - Work Management: Image upload (multiple images per work), edit work info, Pixiv-like image preview, tags and ratings maintenance, duplicate image detection, statistics, original image download, EXIF viewing (JPG/TIFF supported)
@@ -28,7 +29,7 @@ A lightweight, self-hosted single-user illustration and photo gallery management
   - Public image direct links (for external embedding), usable as image hosting
 - Work Export:
   - Download all images as ZIP with Excel index file
-- Desktop Workspace & Mobile Browsing: Full workspace on desktop, with an adaptive read-only experience on phones and tablets covering public and authenticated content, filters, collections, tags, image preview, color tools, and frame navigation; mobile import and management actions are not included
+- Desktop Workspace & Mobile Browsing: Full workspace on desktop, with a lightweight adaptive experience on phones and tablets covering public and authenticated content, filters, collections, tags, image preview, color tools, and frame navigation; quick import and creating works from the inbox are also available on mobile, while other management remains desktop-focused
 - Light / Dark / System theme switching
 
 ## Tech Stack

@@ -16,7 +16,7 @@ api.interceptors.response.use(
   (response) => {
     const method = response.config.method?.toUpperCase();
     const url = response.config.url || "";
-    if (method && method !== "GET" && /^\/api\/(works|tags|collections)(\/|$)/.test(url)) {
+    if (method && method !== "GET" && /^\/api\/(works|tags|collections|imports)(\/|$)/.test(url)) {
       window.dispatchEvent(new CustomEvent("workspace:resources-changed"));
     }
     return response;

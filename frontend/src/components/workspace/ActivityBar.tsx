@@ -26,7 +26,7 @@ export function ActivityBar() {
     <aside className="flex w-12 shrink-0 flex-col items-center border-r bg-rail py-2" aria-label={t("workspace.activityBar")}>
       <nav className="flex flex-1 flex-col gap-1" aria-label={t("workspace.navigation")}>
         {items.map(({ to, key, icon: Icon }) => {
-          const active = key === "works" ? section === "" || section === "works" : section === key;
+          const active = key === "works" ? section === "" || section === "works" || section === "inbox" || section === "imports" : section === key;
           return (
             <Tooltip key={key}>
               <TooltipTrigger asChild>
