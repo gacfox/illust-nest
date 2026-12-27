@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FileImage, FolderOpen, Images, ImagePlus, Moon, PanelLeft, Search, Settings, Tags } from "lucide-react";
+import { FileImage, FolderOpen, Images, ImagePlus, PanelLeft, Search, Settings, Tags } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { useTheme } from "next-themes";
+import { useCycleTheme } from "@/hooks/useCycleTheme";
 import { toast } from "sonner";
 import { workService } from "@/services";
 import type { Work } from "@/types/api";
@@ -18,7 +18,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { openWork } = useWorkspace();
-  const { resolvedTheme, setTheme } = useTheme();
+  const { ThemeIcon, toggleTheme } = useCycleTheme();
   const setSidebarOpen = useWorkspaceStore((state) => state.setSidebarOpen);
   const [query, setQuery] = useState("");
   const [works, setWorks] = useState<Work[]>([]);
@@ -45,11 +45,11 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
       { id: "tags", title: t("nav.tags"), icon: <Tags className="size-4" />, action: () => navigate("/tags") },
       { id: "settings", title: t("nav.settings"), icon: <Settings className="size-4" />, action: () => navigate("/settings") },
       { id: "sidebar", title: t("workspace.toggleSidebar"), icon: <PanelLeft className="size-4" />, action: () => setSidebarOpen(!useWorkspaceStore.getState().sidebarOpen) },
-      { id: "theme", title: t("workspace.toggleTheme"), icon: <Moon className="size-4" />, action: () => setTheme(resolvedTheme === "dark" ? "light" : "dark") },
+      { id: "theme", title: t("workspace.toggleTheme"), icon: <ThemeIcon className="size-4" />, action: toggleTheme },
     ];
     const normalized = query.trim().toLowerCase();
     return [...workCommands, ...actions.filter((command) => !normalized || command.title.toLowerCase().includes(normalized))];
-  }, [works, query, t, navigate, openWork, resolvedTheme, setTheme, setSidebarOpen]);
+  }, [works, query, t, navigate, openWork, ThemeIcon, toggleTheme, setSidebarOpen]);
 
   useEffect(() => { setActiveIndex(0); }, [query, works.length]);
   const execute = (command?: Command) => {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Globe2, ImagePlus, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun } from "lucide-react";
-import { useTheme } from "next-themes";
+import { Globe2, ImagePlus, PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
+import { useCycleTheme } from "@/hooks/useCycleTheme";
 import { useTranslation } from "react-i18next";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { ActivityBar } from "@/components/workspace/ActivityBar";
@@ -27,7 +27,7 @@ export function WorkspaceShell() {
   const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
-  const { resolvedTheme, setTheme } = useTheme();
+  const { resolvedTheme, ThemeIcon, toggleTheme, toggleLabel } = useCycleTheme();
   const { status } = useSystemStatus();
   const settings = useSystemStore((state) => state.settings);
   const sidebarOpen = useWorkspaceStore((state) => state.sidebarOpen);
@@ -78,7 +78,7 @@ export function WorkspaceShell() {
         <div className="flex shrink-0 items-center gap-1">
           {status?.public_gallery_enabled && <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="size-8 text-muted-foreground" asChild><Link to="/public/works" aria-label={t("workspace.publicGallery")}><Globe2 className="size-4" /></Link></Button></TooltipTrigger><TooltipContent>{t("workspace.publicGallery")}</TooltipContent></Tooltip>}
           <Button size="sm" className="mr-1 h-8 gap-1.5 px-3 text-xs" onClick={() => navigate("/works/create")}><ImagePlus className="size-3.5" />{t("workspace.importWork")}</Button>
-          <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="size-8 text-muted-foreground" onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")} aria-label={t("theme.toggle")}>{resolvedTheme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}</Button></TooltipTrigger><TooltipContent>{t("theme.toggle")}</TooltipContent></Tooltip>
+          <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="size-8 text-muted-foreground" onClick={toggleTheme} aria-label={toggleLabel}><ThemeIcon className="size-4" /></Button></TooltipTrigger><TooltipContent>{toggleLabel}</TooltipContent></Tooltip>
         </div>
       </header>
       <div className="flex min-h-0 flex-1">

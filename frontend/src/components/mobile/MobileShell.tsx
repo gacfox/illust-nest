@@ -1,5 +1,5 @@
-import { FolderOpen, Images, Moon, Sun, Tags, UserRound } from "lucide-react";
-import { useTheme } from "next-themes";
+import { FolderOpen, Images, Tags, UserRound } from "lucide-react";
+import { useCycleTheme } from "@/hooks/useCycleTheme";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ export default function MobileShell({ publicMode = false, children }: MobileShel
   const location = useLocation();
   const { status } = useSystemStatus();
   const settings = useSystemStore((state) => state.settings);
-  const { resolvedTheme, setTheme } = useTheme();
+  const { ThemeIcon, toggleTheme, toggleLabel } = useCycleTheme();
   const siteTitle = settings?.site_title || status?.site_title || "Illust Nest";
   const isWorkDetail = /^(?:\/public)?\/works\/\d+\/preview\/?$/.test(location.pathname);
 
@@ -37,8 +37,8 @@ export default function MobileShell({ publicMode = false, children }: MobileShel
           <span className="truncate text-sm font-semibold">{siteTitle}</span>
         </Link>
         <span className="ml-auto shrink-0 text-xs text-muted-foreground">{title}</span>
-        <Button variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground" onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")} aria-label={t("theme.toggle")}>
-          {resolvedTheme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
+        <Button variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground" onClick={toggleTheme} aria-label={toggleLabel} title={toggleLabel}>
+          <ThemeIcon className="size-4" />
         </Button>
       </header>
       <main className="min-h-0 flex-1 overflow-y-auto" style={{ paddingBottom: publicMode ? undefined : "calc(4.5rem + env(safe-area-inset-bottom))" }}>{children ?? <Outlet />}</main>

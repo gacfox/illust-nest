@@ -1,6 +1,6 @@
 import { useId } from "react";
-import { Images, Moon, Palette, Play, Sun } from "lucide-react";
-import { useTheme } from "next-themes";
+import { Images, Palette, Play } from "lucide-react";
+import { useCycleTheme } from "@/hooks/useCycleTheme";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { WorkspaceMark } from "@/components/auth/WorkspaceMark";
@@ -15,7 +15,7 @@ interface AuthShellProps {
 
 export function AuthShell({ siteTitle, eyebrow, title, description, children }: AuthShellProps) {
   const { t } = useTranslation();
-  const { resolvedTheme, setTheme } = useTheme();
+  const { ThemeIcon, toggleTheme, toggleLabel } = useCycleTheme();
   const titleId = useId();
 
   return (
@@ -31,11 +31,11 @@ export function AuthShell({ siteTitle, eyebrow, title, description, children }: 
             variant="ghost"
             size="icon"
             className="size-8 text-muted-foreground"
-            onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
-            aria-label={t("theme.toggle")}
-            title={t("theme.toggle")}
+            onClick={toggleTheme}
+            aria-label={toggleLabel}
+            title={toggleLabel}
           >
-            {resolvedTheme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
+            <ThemeIcon className="size-4" />
           </Button>
         </header>
 
