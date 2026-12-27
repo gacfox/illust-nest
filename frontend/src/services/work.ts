@@ -5,7 +5,7 @@ import type {
   UpdateWorkRequest,
   WorkListParams,
   WorkPagedResult,
-  ImageUploadResponse,
+  Image,
   CheckDuplicateImagesRequest,
   CheckDuplicateImagesResponse,
   ImageExifInfo,
@@ -22,6 +22,7 @@ export const workService = {
   create: (data: FormData) =>
     api.post<ApiResponse<Work>>("/api/works", data, {
       headers: { "Content-Type": "multipart/form-data" },
+      timeout: 120000,
     }),
 
   get: (id: number) => api.get<ApiResponse<Work>>(`/api/works/${id}`),
@@ -35,22 +36,23 @@ export const workService = {
   delete: (id: number) => api.delete<ApiResponse<void>>(`/api/works/${id}`),
 
   batchDelete: (ids: number[]) =>
-    api.delete<ApiResponse<void>>("/api/works/batch", {
+    api.delete<ApiResponse<{ deleted_count: number }>>("/api/works/batch", {
       data: { ids },
     }),
 
   batchUpdatePublic: (ids: number[], isPublic: boolean) =>
-    api.put<ApiResponse<void>>("/api/works/batch/public", {
+    api.put<ApiResponse<{ updated_count: number }>>("/api/works/batch/public", {
       ids,
       is_public: isPublic,
     }),
 
   addImages: (id: number, formData: FormData) =>
-    api.post<ApiResponse<ImageUploadResponse>>(
+    api.post<ApiResponse<{ images: Image[] }>>(
       `/api/works/${id}/images`,
       formData,
       {
         headers: { "Content-Type": "multipart/form-data" },
+        timeout: 120000,
       },
     ),
 
@@ -77,12 +79,14 @@ export const workService = {
   exportImages: () =>
     api.get("/api/works/export/images", {
       responseType: "blob",
+      timeout: 300000,
     }),
 
   downloadImages: (id: number, imageId?: number) =>
     api.get<Blob>(`/api/works/${id}/download`, {
       params: typeof imageId === "number" ? { image_id: imageId } : undefined,
       responseType: "blob",
+      timeout: 300000,
     }),
 
   checkDuplicateImages: (data: CheckDuplicateImagesRequest) =>

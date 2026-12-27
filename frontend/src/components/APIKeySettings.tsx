@@ -5,7 +5,6 @@ import { toast } from "sonner";
 import {
   BookOpen,
   Copy,
-  KeyRound,
   Plus,
   Trash2,
 } from "lucide-react";
@@ -119,7 +118,11 @@ export function APIKeySettings() {
     if (!revokeTarget) return;
     setRevoking(true);
     try {
-      await apiKeyService.revoke(revokeTarget.id);
+      const res = await apiKeyService.revoke(revokeTarget.id);
+      if (res.data.code !== 0) {
+        toast.error(res.data.message || t("apiKeys.revokeFailed"));
+        return;
+      }
       toast.success(t("apiKeys.revokeSuccess"));
       setRevokeTarget(null);
       await loadKeys();
@@ -136,26 +139,29 @@ export function APIKeySettings() {
     toast.success(t("apiKeys.copied"));
   };
 
+  const handleCopyCurl = async () => {
+    if (!createdKey) return;
+    await copyText(
+      `curl -H "Authorization: Bearer ${createdKey.key}" ${window.location.origin}/api/works`,
+    );
+    toast.success(t("common.copied"));
+  };
+
   const formatDate = (value?: string | null) => {
     if (!value) return t("apiKeys.never");
     return new Date(value).toLocaleString(i18n.language);
   };
 
   return (
-    <div className="bg-card border border-border rounded-lg p-6">
+    <section id="api-keys" className="scroll-mt-24 border-b border-border py-6">
       <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <KeyRound className="h-5 w-5" />
-          </div>
-          <div>
-            <h2 className="text-lg font-medium text-foreground">
-              {t("apiKeys.title")}
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              {t("apiKeys.description")}
-            </p>
-          </div>
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold text-foreground">
+            {t("apiKeys.title")}
+          </h2>
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
+            {t("apiKeys.description")}
+          </p>
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
           {apiDocsEnabled && (
@@ -173,7 +179,7 @@ export function APIKeySettings() {
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-md border border-border">
+      <div className="overflow-x-auto border-y border-border">
         <Table className="min-w-[650px]">
           <TableHeader>
             <TableRow>
@@ -336,7 +342,18 @@ export function APIKeySettings() {
                 {t("apiKeys.createdWarning")}
               </p>
               <div className="space-y-2">
-                <Label>{t("apiKeys.curlExample")}</Label>
+                <div className="flex items-center justify-between gap-2">
+                  <Label>{t("apiKeys.curlExample")}</Label>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => void handleCopyCurl()}
+                  >
+                    <Copy className="mr-2 h-3.5 w-3.5" />
+                    {t("common.copy")}
+                  </Button>
+                </div>
                 <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-md bg-muted p-3 text-xs text-muted-foreground">
 {`curl -H "Authorization: Bearer ${createdKey.key}" ${window.location.origin}/api/works`}
                 </pre>
@@ -375,6 +392,6 @@ export function APIKeySettings() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </section>
   );
 }

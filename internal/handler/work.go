@@ -7,6 +7,7 @@ import (
 	"errors"
 	"illust-nest/internal/service"
 	"io"
+	"net/url"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -26,6 +27,20 @@ func NewWorkHandler(workService *service.WorkService, imageService *service.Imag
 		workService:  workService,
 		imageService: imageService,
 	}
+}
+
+func attachmentContentDisposition(filename string) string {
+	asciiFallback := strings.Map(func(r rune) rune {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') ||
+			(r >= '0' && r <= '9') || r == '.' || r == '_' || r == '-' {
+			return r
+		}
+		return '_'
+	}, filename)
+	if asciiFallback == "" {
+		asciiFallback = "download"
+	}
+	return `attachment; filename="` + asciiFallback + `"; filename*=UTF-8''` + url.PathEscape(filename)
 }
 
 func (h *WorkHandler) List(c *gin.Context) {
@@ -316,7 +331,7 @@ func (h *WorkHandler) DownloadImages(c *gin.Context) {
 		filename = "work-" + strconv.FormatUint(uint64(workID), 10)
 	}
 	filename = filename + "-P" + strconv.FormatUint(uint64(target.SortOrder+1), 10) + ext
-	c.Header("Content-Disposition", `attachment; filename="`+filename+`"`)
+	c.Header("Content-Disposition", attachmentContentDisposition(filename))
 	c.Header("Content-Type", "application/octet-stream")
 	c.Status(200)
 	_, _ = io.Copy(c.Writer, reader)
@@ -362,7 +377,7 @@ func (h *WorkHandler) downloadAllOriginalsAsZip(c *gin.Context, work *service.Wo
 	filename += "-originals.zip"
 
 	c.Header("Content-Type", "application/zip")
-	c.Header("Content-Disposition", `attachment; filename="`+filename+`"`)
+	c.Header("Content-Disposition", attachmentContentDisposition(filename))
 	c.Status(200)
 
 	zipWriter := zip.NewWriter(c.Writer)
@@ -652,7 +667,7 @@ func (h *WorkHandler) ExportImages(c *gin.Context) {
 
 	filename := "illust-nest-images-" + time.Now().Format("20060102-150405") + ".zip"
 	c.Header("Content-Type", "application/zip")
-	c.Header("Content-Disposition", `attachment; filename="`+filename+`"`)
+	c.Header("Content-Disposition", attachmentContentDisposition(filename))
 	c.Status(200)
 
 	zipWriter := zip.NewWriter(c.Writer)

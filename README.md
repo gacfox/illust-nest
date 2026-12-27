@@ -4,10 +4,9 @@ A lightweight, self-hosted single-user illustration and photo gallery management
 
 [中文文档](README.zh-CN.md)
 
-![Screenshot](https://github.com/user-attachments/assets/b914e406-8afd-4151-9c43-38c06c74718f)
-
 ## Core Features
 
+- Designer Workspace: VS Code-inspired activity bar, resource sidebar, multi-work tabs, command palette, and image inspector, with grid/list views, density options, light/dark themes, and workspace restoration
 - Authentication: Single admin user (JWT-based)
 - API Key Management & API Documentation: Create multiple named, permanent API keys for administrator-level resource API access, with last-used tracking, instant revocation, and built-in OpenAPI / Scalar documentation; full keys are shown only once and only hashes are stored on the server
 - Work Management: Image upload (multiple images per work), edit work info, Pixiv-like image preview, tags and ratings maintenance, duplicate image detection, statistics, original image download, EXIF viewing (JPG/TIFF supported)
@@ -29,7 +28,7 @@ A lightweight, self-hosted single-user illustration and photo gallery management
   - Public image direct links (for external embedding), usable as image hosting
 - Work Export:
   - Download all images as ZIP with Excel index file
-- Responsive Frontend: PC / iPad / Mobile supported
+- Desktop-first Workspace: The management workspace is designed for desktop use; the public gallery remains separate, with a reduced mobile browsing experience planned independently
 - Light / Dark / System theme switching
 
 ## Tech Stack
@@ -48,6 +47,8 @@ cd frontend && npm install && npm run dev
 ```
 
 The default frontend address is `http://localhost:5173` (Vite dev server proxies `/api` to backend).
+
+Use `Ctrl/Cmd + K` to search works or run commands, and `Ctrl/Cmd + B` to toggle the resource sidebar. Work tabs, view density, and sidebar state are restored after reload.
 
 ### 2) Start Server
 

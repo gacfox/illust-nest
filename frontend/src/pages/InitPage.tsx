@@ -1,126 +1,159 @@
-import * as React from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { toast } from "sonner";
-
+import { ArrowRight, CircleAlert, Eye, EyeOff, Loader2, LockKeyhole, ShieldCheck, UserRound } from "lucide-react";
 import { systemService } from "@/services";
+import { useAuthStore } from "@/stores";
+import { useSystemStatus } from "@/hooks/useSystemStatus";
+import { AuthShell } from "@/components/auth/AuthShell";
+import { getApiErrorCode, getApiErrorMessage } from "@/components/auth/authError";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 export function InitPage() {
   const { t } = useTranslation();
-  const [username, setUsername] = React.useState("");
-  const [password, setPassword] = React.useState("");
-  const [loading, setLoading] = React.useState(false);
-  const redirectTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(
-    null,
-  );
+  const setAuth = useAuthStore((state) => state.setAuth);
+  const { status } = useSystemStatus();
+  const siteTitle = status?.site_title || "Illust Nest";
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [alreadyInitialized, setAlreadyInitialized] = useState(false);
 
-  React.useEffect(() => {
-    return () => {
-      if (redirectTimerRef.current) {
-        clearTimeout(redirectTimerRef.current);
-      }
-    };
-  }, []);
+  useEffect(() => {
+    document.title = `${t("init.initializing")} · ${siteTitle}`;
+  }, [siteTitle, t]);
 
-  const redirectToLogin = (delayMs: number) => {
-    redirectTimerRef.current = setTimeout(() => {
-      window.location.href = "/login";
-    }, delayMs);
-  };
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (loading) return;
+    setError("");
+    setAlreadyInitialized(false);
+    if (password !== confirmPassword) {
+      setError(t("init.passwordMismatch"));
+      return;
+    }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
     setLoading(true);
-    const redirectDelayMs = 3000;
-
     try {
-      const res = await systemService.init({ username, password });
-      if (res.data.code === 0) {
-        toast.success(t("init.success"), {
-          description: t("init.redirecting", { seconds: 3 }),
-        });
-        redirectToLogin(redirectDelayMs);
-      } else {
-        toast.error(res.data.message || t("init.failed"), {
-          description: t("init.redirecting", { seconds: 3 }),
-        });
-        redirectToLogin(redirectDelayMs);
+      const response = await systemService.init({ username: username.trim(), password });
+      if (response.data.code === 3002) {
+        setAlreadyInitialized(true);
+        return;
       }
-    } catch (error: unknown) {
-      const message =
-        typeof error === "object" &&
-        error !== null &&
-        "response" in error &&
-        typeof (error as { response?: { data?: { message?: string } } })
-          .response?.data?.message === "string"
-          ? (error as { response?: { data?: { message?: string } } }).response!
-              .data!.message!
-          : t("init.failed");
-
-      toast.error(message, {
-        description: t("init.redirecting", { seconds: 3 }),
-      });
-      redirectToLogin(redirectDelayMs);
+      if (response.data.code !== 0) {
+        setError(response.data.message || t("init.failed"));
+        return;
+      }
+      const { user, token } = response.data.data;
+      setAuth(user, token);
+      window.location.replace("/");
+    } catch (reason) {
+      if (getApiErrorCode(reason) === 3002) {
+        setAlreadyInitialized(true);
+      } else {
+        setError(getApiErrorMessage(reason, t("init.failed")));
+      }
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="flex min-h-svh items-center justify-center bg-background px-4 py-8 text-foreground sm:px-6 md:px-8">
-      <Card className="w-full max-w-sm sm:max-w-md md:max-w-lg">
-        <CardHeader className="space-y-2 text-center">
-          <CardTitle className="text-2xl sm:text-3xl">
-            {t("init.title")}
-          </CardTitle>
-          <CardDescription>{t("init.description")}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form className="space-y-5" onSubmit={handleSubmit}>
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="username">{t("auth.username")}</Label>
-                <Input
-                  id="username"
-                  type="text"
-                  required
-                  minLength={3}
-                  maxLength={50}
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="password">{t("auth.password")}</Label>
-                <Input
-                  id="password"
-                  type="password"
-                  required
-                  minLength={6}
-                  maxLength={100}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              </div>
+    <AuthShell
+      siteTitle={siteTitle}
+      eyebrow="FIRST RUN"
+      title={t("init.createAdministrator")}
+      description={t("init.localInstanceDescription")}
+    >
+      <form className="space-y-5" onSubmit={handleSubmit}>
+        {(error || alreadyInitialized) && (
+          <div className="rounded-md border border-destructive/25 bg-destructive/5 px-3 py-2.5 text-sm text-destructive" role="alert">
+            <div className="flex items-start gap-2">
+              <CircleAlert className="mt-0.5 size-4 shrink-0" />
+              <span>{alreadyInitialized ? t("init.alreadyInitialized") : error}</span>
             </div>
-            <CardFooter className="px-0 pt-1">
-              <Button type="submit" disabled={loading} className="w-full">
-                {loading ? t("init.processing") : t("init.initializing")}
+            {alreadyInitialized && (
+              <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => window.location.assign("/login")}>
+                {t("init.goToLogin")}<ArrowRight className="size-3.5" />
               </Button>
-            </CardFooter>
-          </form>
-        </CardContent>
-      </Card>
-    </div>
+            )}
+          </div>
+        )}
+        <div className="space-y-2">
+          <Label htmlFor="init-username">{t("auth.username")}</Label>
+          <div className="relative">
+            <UserRound className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              id="init-username"
+              type="text"
+              autoComplete="username"
+              autoFocus
+              required
+              minLength={3}
+              maxLength={50}
+              disabled={loading}
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              className="h-10 pl-9"
+            />
+          </div>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="init-password">{t("auth.password")}</Label>
+          <div className="relative">
+            <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              id="init-password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              required
+              minLength={6}
+              maxLength={100}
+              disabled={loading}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              className="h-10 pl-9 pr-10"
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="absolute right-1 top-1/2 size-7 -translate-y-1/2 text-muted-foreground"
+              onClick={() => setShowPassword((visible) => !visible)}
+              aria-label={showPassword ? t("auth.hidePassword") : t("auth.showPassword")}
+              title={showPassword ? t("auth.hidePassword") : t("auth.showPassword")}
+            >
+              {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            </Button>
+          </div>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="init-confirm-password">{t("auth.confirmPassword")}</Label>
+          <div className="relative">
+            <ShieldCheck className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              id="init-confirm-password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              required
+              minLength={6}
+              maxLength={100}
+              disabled={loading}
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              className="h-10 pl-9"
+            />
+          </div>
+        </div>
+        <Button type="submit" className="h-10 w-full" disabled={loading || username.trim().length < 3 || password.length < 6 || !confirmPassword}>
+          {loading ? <Loader2 className="size-4 animate-spin" /> : <ArrowRight className="size-4" />}
+          {loading ? t("init.processing") : t("init.initializing")}
+        </Button>
+      </form>
+    </AuthShell>
   );
 }

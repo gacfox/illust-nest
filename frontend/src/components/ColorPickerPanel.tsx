@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Copy, X } from "lucide-react";
 
+import { cn } from "@/lib/utils";
 import {
   buildColorScheme,
   formatHsla,
@@ -204,6 +205,7 @@ interface ColorPickerPanelProps {
   baseColor: HSVA;
   pixel: { x: number; y: number } | null;
   frameLabel?: string;
+  className?: string;
   onChange: (color: HSVA) => void;
   onClose: () => void;
 }
@@ -212,6 +214,7 @@ export function ColorPickerPanel({
   baseColor,
   pixel,
   frameLabel,
+  className,
   onChange,
   onClose,
 }: ColorPickerPanelProps) {
@@ -249,7 +252,12 @@ export function ColorPickerPanel({
   ];
 
   return (
-    <div className="absolute top-16 right-4 z-20 w-80 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-6rem)] overflow-y-auto rounded-md border border-white/20 bg-black/80 p-3 text-white shadow-lg">
+    <div
+      className={cn(
+        "absolute top-16 right-4 z-20 w-80 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-6rem)] overflow-y-auto rounded-md border border-white/20 bg-black/80 p-3 text-white shadow-lg",
+        className,
+      )}
+    >
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="text-sm font-medium">
           {t("lightbox.colorPicker.title")}

@@ -162,6 +162,7 @@ export interface Work {
   created_at: string;
   updated_at: string;
   cover_image?: Image;
+  images?: Image[];
   image_count?: number;
   tags?: Tag[];
 }
@@ -204,34 +205,24 @@ export interface WorkPagedResult {
 }
 
 // Collection
-export interface CollectionPath {
-  id: number;
-  name: string;
-}
-
 export interface Collection {
   id: number;
   name: string;
   description: string;
-  parent_id: number | null;
   sort_order: number;
   created_at: string;
   updated_at: string;
   work_count: number;
-  path?: CollectionPath[];
-  sub_collections?: Collection[];
 }
 
 export interface CreateCollectionRequest {
   name: string;
   description?: string;
-  parent_id?: number | null;
 }
 
 export interface UpdateCollectionRequest {
   name?: string;
   description?: string;
-  parent_id?: number | null;
 }
 
 export interface AddWorksRequest {
@@ -256,23 +247,6 @@ export interface UpdateWorkSortOrderRequest {
 
 export interface WorksResult {
   works: Work[];
-}
-
-// Image Upload
-export interface UploadedImage {
-  storage_path: string;
-  thumbnail_path: string;
-  transcoded_path?: string;
-  image_hash?: string;
-  ai_metadata?: AIImageMetadata;
-  file_size: number;
-  width: number;
-  height: number;
-  original_filename: string;
-}
-
-export interface ImageUploadResponse {
-  images: UploadedImage[];
 }
 
 export interface DuplicateImageInfo {

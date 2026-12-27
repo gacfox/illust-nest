@@ -1,26 +1,17 @@
-import { useState, useEffect } from "react";
-import { systemService } from "@/services";
+import { createContext, useContext } from "react";
 import type { SystemStatus } from "@/types/api";
 
-export function useSystemStatus() {
-  const [status, setStatus] = useState<SystemStatus | null>(null);
-  const [loading, setLoading] = useState(true);
+export interface SystemStatusContextValue {
+  status: SystemStatus | null;
+  loading: boolean;
+  error: string | null;
+  refresh: () => Promise<void>;
+}
 
-  useEffect(() => {
-    const checkStatus = async () => {
-      try {
-        const res = await systemService.getStatus();
-        if (res.data.code === 0) {
-          setStatus(res.data.data);
-        }
-      } catch (err) {
-        console.error("检查系统状态失败", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    checkStatus();
-  }, []);
+export const SystemStatusContext = createContext<SystemStatusContextValue | null>(null);
 
-  return { status, loading };
+export function useSystemStatus(): SystemStatusContextValue {
+  const value = useContext(SystemStatusContext);
+  if (!value) throw new Error("useSystemStatus must be used inside SystemStatusProvider");
+  return value;
 }

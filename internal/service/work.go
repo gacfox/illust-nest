@@ -6,6 +6,7 @@ import (
 	"errors"
 	"illust-nest/internal/model"
 	"illust-nest/internal/repository"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -621,6 +622,9 @@ func isEXIFSupportedSourceExt(ext string) bool {
 func isNoEXIFDecodeError(err error) bool {
 	if err == nil {
 		return false
+	}
+	if errors.Is(err, io.EOF) {
+		return true
 	}
 	msg := strings.ToLower(strings.TrimSpace(err.Error()))
 	noExifMarkers := []string{

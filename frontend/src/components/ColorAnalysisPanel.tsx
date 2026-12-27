@@ -5,6 +5,7 @@ import { Copy, X } from "lucide-react";
 
 import { analyzeImage, type ColorAnalysis } from "@/lib/colorAnalysis";
 import { toHex } from "@/lib/color";
+import { cn } from "@/lib/utils";
 
 async function copyText(text: string) {
   try {
@@ -144,12 +145,14 @@ export function ColorAnalysisPanel({
   image,
   analysisKey,
   frameLabel,
+  className,
   onClose,
 }: {
   image: HTMLImageElement | null;
   /** 图片加载版本号：换帧/换图后强制重新分析（同一 <img> 元素会被复用） */
   analysisKey?: number;
   frameLabel?: string;
+  className?: string;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -177,7 +180,12 @@ export function ColorAnalysisPanel({
     : "temperatureNeutral";
 
   return (
-    <div className="absolute top-16 right-4 z-20 w-85 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-6rem)] overflow-y-auto rounded-md border border-white/20 bg-black/80 p-3 text-white shadow-lg">
+    <div
+      className={cn(
+        "absolute top-16 right-4 z-20 w-85 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-6rem)] overflow-y-auto rounded-md border border-white/20 bg-black/80 p-3 text-white shadow-lg",
+        className,
+      )}
+    >
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="text-sm font-medium">
           {t("lightbox.colorAnalysis.title")}

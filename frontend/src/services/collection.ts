@@ -10,10 +10,11 @@ import type {
   UpdateWorkSortOrderRequest,
   WorkListParams,
   WorkPagedResult,
+  WorksResult,
 } from "@/types/api";
 
 export const collectionService = {
-  getTree: () => api.get<ApiResponse<Collection[]>>("/api/collections/tree"),
+  getTree: () => api.get<ApiResponse<{ items: Collection[] }>>("/api/collections/tree"),
 
   getByWork: (workId: number) =>
     api.get<ApiResponse<{ items: Collection[] }>>(
@@ -44,10 +45,10 @@ export const collectionService = {
     api.put<ApiResponse<void>>("/api/collections/order", data),
 
   addWorks: (id: number, data: AddWorksRequest) =>
-    api.post<ApiResponse<void>>(`/api/collections/${id}/works`, data),
+    api.post<ApiResponse<WorksResult>>(`/api/collections/${id}/works`, data),
 
   removeWorks: (id: number, workIds: number[]) =>
-    api.delete<ApiResponse<void>>(`/api/collections/${id}/works`, {
+    api.delete<ApiResponse<WorksResult>>(`/api/collections/${id}/works`, {
       params: { ids: workIds.join(",") },
     }),
 

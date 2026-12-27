@@ -1,13 +1,12 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { useTheme } from "next-themes";
+import { Download, FileArchive, KeyRound } from "lucide-react";
 import { toast } from "sonner";
-import { systemService, authService, workService } from "@/services";
-import { useAuthStore, useI18nStore, useSystemStore } from "@/stores";
-import type { SystemSettings } from "@/types/api";
-import { CircleHelp, Download, FileArchive, KeyRound } from "lucide-react";
-import { AdminLayout } from "@/components/AdminLayout";
+
 import { APIKeySettings } from "@/components/APIKeySettings";
+import { SettingsSection } from "@/components/settings/SettingsSection";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -20,12 +19,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
-import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -34,12 +27,21 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { systemService, authService, workService } from "@/services";
+import { useAuthStore, useI18nStore, useSystemStore } from "@/stores";
+import type { AppLanguage } from "@/i18n";
+import type { SystemSettings } from "@/types/api";
+
+const defaultSettings: SystemSettings = {
+  public_gallery_enabled: false,
+  api_docs_enabled: true,
+  site_title: "",
+  imagemagick_enabled: false,
+  imagemagick_version: "v7",
+};
 
 function parseFilename(contentDisposition?: string): string {
-  if (!contentDisposition) {
-    return "illust-nest-images.zip";
-  }
-
+  if (!contentDisposition) return "illust-nest-images.zip";
   const utf8Match = contentDisposition.match(/filename\*=UTF-8''([^;]+)/i);
   if (utf8Match?.[1]) {
     try {
@@ -48,13 +50,17 @@ function parseFilename(contentDisposition?: string): string {
       return utf8Match[1];
     }
   }
-
   const basicMatch = contentDisposition.match(/filename="?([^";]+)"?/i);
-  if (basicMatch?.[1]) {
-    return basicMatch[1];
-  }
+  return basicMatch?.[1] || "illust-nest-images.zip";
+}
 
-  return "illust-nest-images.zip";
+function errorMessage(error: unknown, fallback: string): string {
+  if (typeof error === "object" && error !== null && "response" in error) {
+    const message = (error as { response?: { data?: { message?: unknown } } })
+      .response?.data?.message;
+    if (typeof message === "string") return message;
+  }
+  return fallback;
 }
 
 export function SettingsPage() {
@@ -63,58 +69,40 @@ export function SettingsPage() {
   const clearAuth = useAuthStore((state) => state.clearAuth);
   const language = useI18nStore((state) => state.language);
   const setLanguage = useI18nStore((state) => state.setLanguage);
-  const systemSettings = useSystemStore((state) => state.settings);
   const setSettings = useSystemStore((state) => state.setSettings);
-
-  const [settings, setLocalSettings] = useState<SystemSettings>({
-    public_gallery_enabled: false,
-    api_docs_enabled: true,
-    site_title: "",
-    imagemagick_enabled: false,
-    imagemagick_version: "v7",
-  });
+  const { theme, setTheme } = useTheme();
+  const [settings, setLocalSettings] = useState<SystemSettings>(defaultSettings);
   const [siteTitle, setSiteTitle] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testingImageMagick, setTestingImageMagick] = useState(false);
   const [exporting, setExporting] = useState(false);
-
-  // Password reset state
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [resettingPassword, setResettingPassword] = useState(false);
 
-  useEffect(() => {
-    if (systemSettings) {
-      setSiteTitle((currentTitle) =>
-        currentTitle === settings.site_title
-          ? systemSettings.site_title
-          : currentTitle,
-      );
-      setLocalSettings(systemSettings);
-    }
-  }, [systemSettings]);
-
-  useEffect(() => {
-    loadSettings();
-  }, []);
-
-  const loadSettings = async () => {
+  const loadSettings = useCallback(async () => {
+    setLoading(true);
     try {
       const res = await systemService.getSettings();
       if (res.data.code === 0) {
-        const data = res.data.data;
-        setSettings(data);
-        setLocalSettings(data);
-        setSiteTitle(data.site_title);
+        setSettings(res.data.data);
+        setLocalSettings(res.data.data);
+        setSiteTitle(res.data.data.site_title);
+      } else {
+        toast.error(res.data.message || t("settings.loadFailed"));
       }
-    } catch (err) {
-      console.error(t("settings.loadFailed"), err);
+    } catch (error) {
+      toast.error(errorMessage(error, t("settings.loadFailed")));
     } finally {
       setLoading(false);
     }
-  };
+  }, [setSettings, t]);
+
+  useEffect(() => {
+    void loadSettings();
+  }, [loadSettings]);
 
   const saveSettings = async (
     nextSettings: SystemSettings,
@@ -126,14 +114,15 @@ export function SettingsPage() {
       if (res.data.code === 0) {
         setSettings(nextSettings);
         setLocalSettings(nextSettings);
+        setSiteTitle(nextSettings.site_title);
         toast.success(t("settings.saveSuccess"));
       } else {
         if (rollbackSettings) setLocalSettings(rollbackSettings);
         toast.error(res.data.message || t("settings.saveFailed"));
       }
-    } catch (err: any) {
+    } catch (error) {
       if (rollbackSettings) setLocalSettings(rollbackSettings);
-      toast.error(err.response?.data?.message || t("settings.saveFailed"));
+      toast.error(errorMessage(error, t("settings.saveFailed")));
     } finally {
       setSaving(false);
     }
@@ -145,22 +134,10 @@ export function SettingsPage() {
     void saveSettings(nextSettings, previousSettings);
   };
 
-  const handleTitleSave = () => {
-    void saveSettings({ ...settings, site_title: siteTitle });
-  };
-
-  const handleLogout = () => {
-    clearAuth();
-    localStorage.removeItem("token");
-    navigate("/login");
-  };
-
   const handleTestImageMagick = async () => {
     setTestingImageMagick(true);
     try {
-      const res = await systemService.testImageMagick(
-        settings.imagemagick_version,
-      );
+      const res = await systemService.testImageMagick(settings.imagemagick_version);
       if (res.data.code === 0) {
         toast.success(
           t("settings.testSuccess", {
@@ -171,8 +148,8 @@ export function SettingsPage() {
       } else {
         toast.error(res.data.message || t("settings.testFailed"));
       }
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || t("settings.testFailed"));
+    } catch (error) {
+      toast.error(errorMessage(error, t("settings.testFailed")));
     } finally {
       setTestingImageMagick(false);
     }
@@ -187,12 +164,12 @@ export function SettingsPage() {
         typeof disposition === "string" ? disposition : undefined,
       );
       const url = window.URL.createObjectURL(new Blob([res.data]));
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
       window.URL.revokeObjectURL(url);
       toast.success(t("export.success"));
     } catch (error) {
@@ -215,25 +192,19 @@ export function SettingsPage() {
 
     setResettingPassword(true);
     try {
-      const res = await authService.resetPassword({
-        new_password: newPassword,
-      });
+      const res = await authService.resetPassword({ new_password: newPassword });
       if (res.data.code === 0) {
         toast.success(t("settings.resetPasswordSuccess"));
         setPasswordDialogOpen(false);
         setNewPassword("");
         setConfirmPassword("");
-        // Clear auth and redirect to login
         clearAuth();
-        localStorage.removeItem("token");
         navigate("/login");
       } else {
         toast.error(res.data.message || t("settings.resetPasswordFailed"));
       }
-    } catch (err: any) {
-      toast.error(
-        err.response?.data?.message || t("settings.resetPasswordFailed"),
-      );
+    } catch (error) {
+      toast.error(errorMessage(error, t("settings.resetPasswordFailed")));
     } finally {
       setResettingPassword(false);
     }
@@ -241,52 +212,43 @@ export function SettingsPage() {
 
   if (loading) {
     return (
-      <AdminLayout
-        title={t("settings.title")}
-        breadcrumbs={[{ label: t("settings.title") }]}
-        onLogout={handleLogout}
-      >
-        <div className="text-center text-muted-foreground">
-          {t("app.loading")}
-        </div>
-      </AdminLayout>
+      <div className="py-16 text-center text-sm text-muted-foreground">
+        {t("app.loading")}
+      </div>
     );
   }
 
   return (
-    <AdminLayout
-      title={t("settings.title")}
-      breadcrumbs={[{ label: t("settings.title") }]}
-      onLogout={handleLogout}
-    >
-      <div className="w-full">
-        <div className="space-y-6">
-          <div className="bg-card border border-border rounded-lg p-6">
-            <h2 className="text-lg font-medium text-foreground mb-4">
-              {t("settings.section")}
-            </h2>
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-foreground mb-2">
-                  {t("settings.siteTitle")}
-                </label>
-                <div className="flex items-center gap-2">
-                  <Input
-                    type="text"
-                    value={siteTitle}
-                    disabled={saving}
-                    onChange={(e) => setSiteTitle(e.target.value)}
-                  />
-                  <Button
-                    className="shrink-0"
-                    onClick={handleTitleSave}
-                    disabled={saving || siteTitle === settings.site_title}
-                  >
-                    {saving ? t("settings.saving") : t("common.save")}
-                  </Button>
-                </div>
+    <div className="min-h-full p-6">
+      <div className="min-w-0 max-w-6xl">
+        <SettingsSection id="settings-general" title={t("settings.section")}>
+          <div className="max-w-3xl space-y-5">
+            <div>
+              <Label htmlFor="site-title">{t("settings.siteTitle")}</Label>
+              <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                <Input
+                  id="site-title"
+                  value={siteTitle}
+                  disabled={saving}
+                  onChange={(event) => setSiteTitle(event.target.value)}
+                  className="max-w-lg"
+                />
+                <Button
+                  className="shrink-0"
+                  onClick={() =>
+                    void saveSettings({ ...settings, site_title: siteTitle.trim() })
+                  }
+                  disabled={saving || siteTitle.trim() === settings.site_title}
+                >
+                  {saving ? t("settings.saving") : t("common.save")}
+                </Button>
               </div>
-              <div className="flex items-center gap-2">
+            </div>
+            <div className="divide-y divide-border border-y border-border">
+              <label
+                htmlFor="public_gallery"
+                className="flex cursor-pointer items-start gap-3 py-4"
+              >
                 <Checkbox
                   id="public_gallery"
                   checked={settings.public_gallery_enabled}
@@ -297,33 +259,21 @@ export function SettingsPage() {
                       public_gallery_enabled: checked === true,
                     })
                   }
+                  className="mt-0.5"
                 />
-                <label
-                  htmlFor="public_gallery"
-                  className="text-sm text-foreground cursor-pointer"
-                >
-                  {t("settings.publicGalleryEnabled")}
-                </label>
-                <TooltipProvider>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-5 w-5 rounded-full text-muted-foreground"
-                        aria-label={t("settings.publicGalleryAriaLabel")}
-                      >
-                        <CircleHelp className="h-4 w-4" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent side="top" sideOffset={6}>
-                      {t("settings.publicGalleryHelp")}
-                    </TooltipContent>
-                  </Tooltip>
-                </TooltipProvider>
-              </div>
-              <div className="flex items-center gap-2">
+                <span>
+                  <span className="block text-sm font-medium text-foreground">
+                    {t("settings.publicGalleryEnabled")}
+                  </span>
+                  <span className="mt-1 block text-xs leading-5 text-muted-foreground">
+                    {t("settings.publicGalleryHelp")}
+                  </span>
+                </span>
+              </label>
+              <label
+                htmlFor="api_docs_enabled"
+                className="flex cursor-pointer items-center gap-3 py-4"
+              >
                 <Checkbox
                   id="api_docs_enabled"
                   checked={settings.api_docs_enabled}
@@ -335,241 +285,214 @@ export function SettingsPage() {
                     })
                   }
                 />
-                <label
-                  htmlFor="api_docs_enabled"
-                  className="text-sm text-foreground cursor-pointer"
-                >
+                <span className="text-sm font-medium text-foreground">
                   {t("settings.apiDocsEnabled")}
-                </label>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-foreground mb-2">
-                  {t("settings.language")}
-                </label>
+                </span>
+              </label>
+            </div>
+          </div>
+        </SettingsSection>
+
+        <SettingsSection
+          id="settings-appearance"
+          title={t("settings.workspace.appearance")}
+        >
+          <div className="max-w-2xl divide-y divide-border border-y border-border">
+            <div className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <Label htmlFor="settings-language">{t("settings.language")}</Label>
+              <Select
+                value={language}
+                onValueChange={(value) => setLanguage(value as AppLanguage)}
+              >
+                <SelectTrigger id="settings-language" className="w-full sm:w-48">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="zh-CN">{t("settings.languageZhCN")}</SelectItem>
+                  <SelectItem value="zh-TW">{t("settings.languageZhTW")}</SelectItem>
+                  <SelectItem value="en-US">{t("settings.languageEnUS")}</SelectItem>
+                  <SelectItem value="ja-JP">{t("settings.languageJaJP")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <Label htmlFor="settings-theme">{t("theme.toggle")}</Label>
+              <Select value={theme ?? "system"} onValueChange={setTheme}>
+                <SelectTrigger id="settings-theme" className="w-full sm:w-48">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="light">{t("theme.light")}</SelectItem>
+                  <SelectItem value="dark">{t("theme.dark")}</SelectItem>
+                  <SelectItem value="system">{t("theme.system")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </SettingsSection>
+
+        <SettingsSection
+          id="settings-imagemagick"
+          title={t("settings.imageMagickSection")}
+          description={t("settings.imageMagickHelp")}
+        >
+          <div className="max-w-2xl space-y-4">
+            <label
+              htmlFor="imagemagick_enabled"
+              className="flex cursor-pointer items-center gap-3"
+            >
+              <Checkbox
+                id="imagemagick_enabled"
+                checked={settings.imagemagick_enabled}
+                disabled={saving}
+                onCheckedChange={(checked) =>
+                  handleAutoSave({
+                    ...settings,
+                    imagemagick_enabled: checked === true,
+                  })
+                }
+              />
+              <span className="text-sm font-medium">
+                {t("settings.imageMagickEnabled")}
+              </span>
+            </label>
+            <div>
+              <Label htmlFor="imagemagick-version">
+                {t("settings.imageMagickVersion")}
+              </Label>
+              <div className="mt-2 flex flex-col gap-2 sm:flex-row">
                 <Select
-                  value={language}
+                  value={settings.imagemagick_version}
                   onValueChange={(value) =>
-                    setLanguage(value as "zh-CN" | "zh-TW" | "en-US" | "ja-JP")
+                    handleAutoSave({
+                      ...settings,
+                      imagemagick_version: value as "v6" | "v7",
+                    })
                   }
                 >
-                  <SelectTrigger className="w-40">
+                  <SelectTrigger
+                    id="imagemagick-version"
+                    className="w-full sm:w-48"
+                    disabled={saving || !settings.imagemagick_enabled}
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="zh-CN">
-                      {t("settings.languageZhCN")}
-                    </SelectItem>
-                    <SelectItem value="zh-TW">
-                      {t("settings.languageZhTW")}
-                    </SelectItem>
-                    <SelectItem value="en-US">
-                      {t("settings.languageEnUS")}
-                    </SelectItem>
-                    <SelectItem value="ja-JP">
-                      {t("settings.languageJaJP")}
-                    </SelectItem>
+                    <SelectItem value="v7">v7 (magick)</SelectItem>
+                    <SelectItem value="v6">v6 (convert)</SelectItem>
                   </SelectContent>
                 </Select>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-card border border-border rounded-lg p-6">
-            <div className="flex items-center gap-2 mb-4">
-              <h2 className="text-lg font-medium text-foreground">
-                {t("settings.imageMagickSection")}
-              </h2>
-              <TooltipProvider>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-5 w-5 rounded-full text-muted-foreground"
-                      aria-label={t("settings.imageMagickAriaLabel")}
-                    >
-                      <CircleHelp className="h-4 w-4" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="top" sideOffset={6}>
-                    {t("settings.imageMagickHelp")}
-                  </TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
-            </div>
-
-            <div className="space-y-4">
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id="imagemagick_enabled"
-                  checked={settings.imagemagick_enabled}
-                  disabled={saving}
-                  onCheckedChange={(checked) =>
-                    handleAutoSave({
-                      ...settings,
-                      imagemagick_enabled: checked === true,
-                    })
-                  }
-                />
-                <label
-                  htmlFor="imagemagick_enabled"
-                  className="text-sm text-foreground cursor-pointer"
+                <Button
+                  variant="outline"
+                  onClick={() => void handleTestImageMagick()}
+                  disabled={testingImageMagick || saving}
                 >
-                  {t("settings.imageMagickEnabled")}
-                </label>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-foreground mb-2">
-                  {t("settings.imageMagickVersion")}
-                </label>
-                <div className="flex items-center gap-3">
-                  <Select
-                    value={settings.imagemagick_version}
-                    onValueChange={(value) =>
-                      handleAutoSave({
-                        ...settings,
-                        imagemagick_version: value as "v6" | "v7",
-                      })
-                    }
-                  >
-                    <SelectTrigger
-                      className="w-40"
-                      disabled={saving || !settings.imagemagick_enabled}
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="v7">v7 (magick)</SelectItem>
-                      <SelectItem value="v6">v6 (convert)</SelectItem>
-                    </SelectContent>
-                  </Select>
-
-                  <Button
-                    variant="outline"
-                    onClick={handleTestImageMagick}
-                    disabled={testingImageMagick || saving}
-                  >
-                    {testingImageMagick
-                      ? t("settings.testing")
-                      : t("settings.testCommand")}
-                  </Button>
-                </div>
+                  {testingImageMagick ? t("settings.testing") : t("settings.testCommand")}
+                </Button>
               </div>
             </div>
           </div>
+        </SettingsSection>
 
-          <div className="bg-card border border-border rounded-lg p-6">
-            <h2 className="text-lg font-medium text-foreground mb-4">
-              {t("settings.passwordSection")}
-            </h2>
-            <div className="flex items-center justify-between">
-              <p className="text-sm text-muted-foreground">
-                {t("settings.resetPasswordDescription")}
-              </p>
-              <Dialog
-                open={passwordDialogOpen}
-                onOpenChange={setPasswordDialogOpen}
+        <SettingsSection
+          id="settings-security"
+          title={t("settings.passwordSection")}
+          description={t("settings.resetPasswordDescription")}
+        >
+          <Dialog open={passwordDialogOpen} onOpenChange={setPasswordDialogOpen}>
+            <DialogTrigger asChild>
+              <Button variant="outline">
+                <KeyRound className="mr-2 h-4 w-4" />
+                {t("settings.changePassword")}
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void handleResetPassword();
+                }}
               >
-                <DialogTrigger asChild>
-                  <Button variant="outline" className="gap-2">
-                    <KeyRound className="h-4 w-4" />
-                    {t("settings.changePassword")}
-                  </Button>
-                </DialogTrigger>
-                <DialogContent>
-                  <DialogHeader>
-                    <DialogTitle>{t("settings.resetPassword")}</DialogTitle>
-                    <DialogDescription>
-                      {t("settings.resetPasswordDescription")}
-                    </DialogDescription>
-                  </DialogHeader>
-                  <div className="space-y-4 py-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="new-password">
-                        {t("settings.newPassword")}
-                      </Label>
-                      <Input
-                        id="new-password"
-                        type="password"
-                        placeholder={t("settings.newPasswordPlaceholder")}
-                        value={newPassword}
-                        onChange={(e) => setNewPassword(e.target.value)}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="confirm-password">
-                        {t("settings.confirmPassword")}
-                      </Label>
-                      <Input
-                        id="confirm-password"
-                        type="password"
-                        placeholder={t("settings.confirmPasswordPlaceholder")}
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                      />
-                    </div>
+                <DialogHeader>
+                  <DialogTitle>{t("settings.resetPassword")}</DialogTitle>
+                  <DialogDescription>
+                    {t("settings.resetPasswordDescription")}
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="space-y-4 py-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="new-password">{t("settings.newPassword")}</Label>
+                    <Input
+                      id="new-password"
+                      type="password"
+                      placeholder={t("settings.newPasswordPlaceholder")}
+                      value={newPassword}
+                      onChange={(event) => setNewPassword(event.target.value)}
+                    />
                   </div>
-                  <DialogFooter>
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        setPasswordDialogOpen(false);
-                        setNewPassword("");
-                        setConfirmPassword("");
-                      }}
-                      disabled={resettingPassword}
-                    >
-                      {t("common.cancel")}
-                    </Button>
-                    <Button
-                      onClick={handleResetPassword}
-                      disabled={
-                        resettingPassword || !newPassword || !confirmPassword
-                      }
-                    >
-                      {resettingPassword
-                        ? t("settings.resetting")
-                        : t("settings.resetPassword")}
-                    </Button>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
-            </div>
-          </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="confirm-password">
+                      {t("settings.confirmPassword")}
+                    </Label>
+                    <Input
+                      id="confirm-password"
+                      type="password"
+                      placeholder={t("settings.confirmPasswordPlaceholder")}
+                      value={confirmPassword}
+                      onChange={(event) => setConfirmPassword(event.target.value)}
+                    />
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      setPasswordDialogOpen(false);
+                      setNewPassword("");
+                      setConfirmPassword("");
+                    }}
+                    disabled={resettingPassword}
+                  >
+                    {t("common.cancel")}
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={resettingPassword || !newPassword || !confirmPassword}
+                  >
+                    {resettingPassword
+                      ? t("settings.resetting")
+                      : t("settings.resetPassword")}
+                  </Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
+        </SettingsSection>
 
-          <APIKeySettings />
+        <APIKeySettings />
 
-          <div className="bg-card border border-border rounded-lg p-6">
-            <div className="mb-4 flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                <FileArchive className="h-5 w-5" />
-              </div>
-              <div>
-                <h2 className="text-lg font-medium text-foreground">
-                  {t("export.exportTitle")}
-                </h2>
-                <p className="text-sm text-muted-foreground">
-                  {t("export.exportDescription")}
-                </p>
-              </div>
-            </div>
-
-            <div className="mb-6 space-y-2 text-sm text-muted-foreground">
+        <SettingsSection
+          id="settings-export"
+          title={t("export.exportTitle")}
+          description={t("settings.workspace.exportDescription")}
+        >
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1 text-xs leading-5 text-muted-foreground">
               <p>{t("export.steps.scope")}</p>
-              <p>{t("export.steps.format")}</p>
               <p>{t("export.steps.note")}</p>
             </div>
-
-            <Button onClick={handleExport} disabled={exporting}>
-              <Download className="mr-2 h-4 w-4" />
+            <Button onClick={() => void handleExport()} disabled={exporting}>
+              {exporting ? (
+                <Download className="mr-2 h-4 w-4 animate-pulse" />
+              ) : (
+                <FileArchive className="mr-2 h-4 w-4" />
+              )}
               {exporting ? t("export.exporting") : t("export.exportButton")}
             </Button>
           </div>
-
-        </div>
+        </SettingsSection>
       </div>
-    </AdminLayout>
+    </div>
   );
 }

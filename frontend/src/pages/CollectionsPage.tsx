@@ -2,17 +2,16 @@ import * as React from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
-  FolderOpen,
-  RefreshCw,
-  Image as ImageIcon,
-  Plus,
-  Pencil,
   Eye,
+  FolderOpen,
+  Image as ImageIcon,
+  Pencil,
+  Plus,
+  RefreshCw,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { AdminLayout } from "@/components/AdminLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -35,161 +34,135 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { collectionService } from "@/services";
-import { useAuthStore } from "@/stores";
 import type { Collection } from "@/types/api";
 
 type CollectionTreeData = Collection[] | { items?: Collection[] };
+type EditorMode = "create" | "edit";
+
+function errorMessage(error: unknown, fallback: string): string {
+  if (typeof error === "object" && error !== null && "response" in error) {
+    const message = (error as { response?: { data?: { message?: unknown } } })
+      .response?.data?.message;
+    if (typeof message === "string") return message;
+  }
+  return fallback;
+}
 
 export function CollectionsPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const clearAuth = useAuthStore((state) => state.clearAuth);
   const [collections, setCollections] = React.useState<Collection[]>([]);
   const [loading, setLoading] = React.useState(true);
-  const [createOpen, setCreateOpen] = React.useState(false);
-  const [creating, setCreating] = React.useState(false);
+  const [editorMode, setEditorMode] = React.useState<EditorMode | null>(null);
+  const [editingId, setEditingId] = React.useState<number | null>(null);
   const [name, setName] = React.useState("");
   const [description, setDescription] = React.useState("");
   const [formError, setFormError] = React.useState("");
-  const [editOpen, setEditOpen] = React.useState(false);
-  const [updating, setUpdating] = React.useState(false);
-  const [editId, setEditId] = React.useState<number | null>(null);
-  const [editName, setEditName] = React.useState("");
-  const [editDescription, setEditDescription] = React.useState("");
-  const [editError, setEditError] = React.useState("");
-  const [deleteTarget, setDeleteTarget] = React.useState<Collection | null>(
-    null,
-  );
+  const [saving, setSaving] = React.useState(false);
+  const [deleteTarget, setDeleteTarget] = React.useState<Collection | null>(null);
   const [deleting, setDeleting] = React.useState(false);
 
-  const handleLogout = () => {
-    clearAuth();
-    localStorage.removeItem("token");
-    navigate("/login");
-  };
-
-  const loadCollections = async () => {
+  const loadCollections = React.useCallback(async () => {
     setLoading(true);
     try {
       const res = await collectionService.getTree();
       if (res.data.code !== 0) {
         setCollections([]);
+        toast.error(res.data.message || t("collections.loadFailed"));
         return;
       }
-
       const payload = res.data.data as CollectionTreeData;
-      const items = Array.isArray(payload) ? payload : (payload.items ?? []);
-      setCollections(items);
+      setCollections(Array.isArray(payload) ? payload : (payload.items ?? []));
     } catch (error) {
       console.error(t("collections.loadFailed"), error);
       setCollections([]);
+      toast.error(errorMessage(error, t("collections.loadFailed")));
     } finally {
       setLoading(false);
     }
-  };
+  }, [t]);
 
   React.useEffect(() => {
-    loadCollections();
-  }, []);
+    void loadCollections();
+  }, [loadCollections]);
 
-  const openCreateDialog = () => {
-    setName("");
-    setDescription("");
+  const openEditor = (mode: EditorMode, collection?: Collection) => {
+    setEditorMode(mode);
+    setEditingId(collection?.id ?? null);
+    setName(collection?.name ?? "");
+    setDescription(collection?.description ?? "");
     setFormError("");
-    setCreateOpen(true);
   };
 
-  const openEditDialog = (collection: Collection) => {
-    setEditId(collection.id);
-    setEditName(collection.name);
-    setEditDescription(collection.description || "");
-    setEditError("");
-    setEditOpen(true);
+  const closeEditor = () => {
+    if (!saving) setEditorMode(null);
   };
 
-  const handleCreate = async () => {
+  const handleSave = async () => {
     if (!name.trim()) {
       setFormError(t("collections.fields.name") + t("common.required"));
       return;
     }
 
-    setCreating(true);
+    setSaving(true);
     setFormError("");
     try {
-      const res = await collectionService.create({
+      const request = {
         name: name.trim(),
         description: description.trim(),
-      });
+      };
+      const res =
+        editorMode === "edit" && editingId !== null
+          ? await collectionService.update(editingId, request)
+          : await collectionService.create(request);
       if (res.data.code !== 0) {
-        setFormError(res.data.message || t("collections.createFailed"));
+        setFormError(
+          res.data.message ||
+            t(
+              editorMode === "edit"
+                ? "collections.updateFailed"
+                : "collections.createFailed",
+            ),
+        );
         return;
       }
 
-      setCreateOpen(false);
-      toast.success(t("collections.createSuccess"));
+      toast.success(
+        t(
+          editorMode === "edit"
+            ? "collections.updateSuccess"
+            : "collections.createSuccess",
+        ),
+      );
+      setEditorMode(null);
       await loadCollections();
-    } catch (error: unknown) {
-      const message =
-        typeof error === "object" &&
-        error !== null &&
-        "response" in error &&
-        typeof (error as { response?: { data?: { message?: string } } })
-          .response?.data?.message === "string"
-          ? (error as { response?: { data?: { message?: string } } }).response!
-              .data!.message!
-          : t("collections.createFailed");
-      setFormError(message);
+    } catch (error) {
+      setFormError(
+        errorMessage(
+          error,
+          t(
+            editorMode === "edit"
+              ? "collections.updateFailed"
+              : "collections.createFailed",
+          ),
+        ),
+      );
     } finally {
-      setCreating(false);
-    }
-  };
-
-  const handleUpdate = async () => {
-    if (editId === null) {
-      return;
-    }
-    if (!editName.trim()) {
-      setEditError(t("collections.fields.name") + t("common.required"));
-      return;
-    }
-
-    setUpdating(true);
-    setEditError("");
-    try {
-      const res = await collectionService.update(editId, {
-        name: editName.trim(),
-        description: editDescription.trim(),
-      });
-      if (res.data.code !== 0) {
-        setEditError(res.data.message || t("collections.updateFailed"));
-        return;
-      }
-
-      setEditOpen(false);
-      toast.success(t("collections.updateSuccess"));
-      await loadCollections();
-    } catch (error: unknown) {
-      const message =
-        typeof error === "object" &&
-        error !== null &&
-        "response" in error &&
-        typeof (error as { response?: { data?: { message?: string } } })
-          .response?.data?.message === "string"
-          ? (error as { response?: { data?: { message?: string } } }).response!
-              .data!.message!
-          : t("collections.updateFailed");
-      setEditError(message);
-    } finally {
-      setUpdating(false);
+      setSaving(false);
     }
   };
 
   const handleDelete = async () => {
-    if (!deleteTarget) {
-      return;
-    }
-
+    if (!deleteTarget) return;
     setDeleting(true);
     try {
       const res = await collectionService.delete(deleteTarget.id);
@@ -197,270 +170,220 @@ export function CollectionsPage() {
         toast.error(res.data.message || t("collections.deleteFailed"));
         return;
       }
-
       toast.success(t("collections.deleteSuccess"));
       setDeleteTarget(null);
       await loadCollections();
-    } catch (error: unknown) {
-      const message =
-        typeof error === "object" &&
-        error !== null &&
-        "response" in error &&
-        typeof (error as { response?: { data?: { message?: string } } })
-          .response?.data?.message === "string"
-          ? (error as { response?: { data?: { message?: string } } }).response!
-              .data!.message!
-          : t("collections.deleteFailed");
-      toast.error(message);
+    } catch (error) {
+      toast.error(errorMessage(error, t("collections.deleteFailed")));
     } finally {
       setDeleting(false);
     }
   };
 
   return (
-    <AdminLayout
-      title={t("collections.title")}
-      breadcrumbs={[{ label: t("collections.title") }]}
-      onLogout={handleLogout}
-    >
-      <div className="space-y-4">
-        <div className="flex items-center justify-end gap-2">
-          <Button variant="outline" onClick={loadCollections}>
-            <RefreshCw className="h-4 w-4 mr-2" />
+    <div className="min-h-full space-y-5 p-6">
+      <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <FolderOpen className="h-4 w-4" />
+          <span>{t("collections.title")}</span>
+          <span className="text-foreground">{collections.length}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void loadCollections()}
+            disabled={loading}
+          >
+            <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
             {t("common.refresh")}
           </Button>
-          <Button onClick={openCreateDialog}>
-            <Plus className="h-4 w-4 mr-2" />
+          <Button size="sm" onClick={() => openEditor("create")}>
+            <Plus className="mr-2 h-4 w-4" />
             {t("collections.create")}
           </Button>
         </div>
-
-        {loading ? (
-          <div className="text-center py-12 text-muted-foreground">
-            {t("app.loading")}
-          </div>
-        ) : collections.length === 0 ? (
-          <div className="text-center py-12 text-muted-foreground">
-            {t("collections.noCollections")}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6 gap-4">
-            {collections.map((collection) => (
-              <div
-                key={collection.id}
-                className="group w-full overflow-hidden rounded-lg border border-border bg-card transition-shadow hover:shadow-lg cursor-pointer"
-                role="button"
-                tabIndex={0}
-                onClick={() => navigate(`/collections/${collection.id}/works`)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    navigate(`/collections/${collection.id}/works`);
-                  }
-                }}
-              >
-                <div className="relative px-4">
-                  <div className="flex items-center gap-2">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-background/80 text-primary">
-                      <FolderOpen className="h-5 w-5" />
-                    </div>
-                    <h3 className="text-sm font-semibold tracking-tight text-foreground truncate">
-                      {collection.name}
-                    </h3>
-                  </div>
-                </div>
-
-                <div className="relative px-4 mb-2">
-                  <p className="min-h-5 text-xs leading-5 text-muted-foreground truncate">
-                    {collection.description || t("common.noDescription")}
-                  </p>
-                </div>
-
-                <div className="relative flex items-center justify-between border-t border-border/60 px-2 py-2 text-[11px] text-muted-foreground">
-                  <span className="inline-flex items-center gap-1.5 rounded-md bg-muted/60 px-2 py-1">
-                    <ImageIcon className="h-3.5 w-3.5" />
-                    {collection.work_count}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className="h-7 w-7"
-                      aria-label={t("collections.viewWorks")}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        navigate(`/collections/${collection.id}/works`);
-                      }}
-                    >
-                      <Eye className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className="h-7 w-7"
-                      aria-label={t("collections.editCollection")}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        openEditDialog(collection);
-                      }}
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button
-                      variant="destructive"
-                      size="icon"
-                      className="h-7 w-7"
-                      aria-label={t("collections.deleteCollection")}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setDeleteTarget(collection);
-                      }}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+      {loading && collections.length === 0 ? (
+        <div className="py-16 text-center text-sm text-muted-foreground">
+          {t("app.loading")}
+        </div>
+      ) : collections.length === 0 ? (
+        <div className="flex flex-col items-center gap-3 border-b border-border py-16 text-center">
+          <FolderOpen className="h-8 w-8 text-muted-foreground" />
+          <p className="text-sm text-muted-foreground">
+            {t("collections.noCollections")}
+          </p>
+          <Button variant="outline" size="sm" onClick={() => openEditor("create")}>
+            <Plus className="mr-2 h-4 w-4" />
+            {t("collections.create")}
+          </Button>
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <Table className="min-w-[680px]">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-[28%]">{t("collections.fields.name")}</TableHead>
+                <TableHead>{t("collections.fields.description")}</TableHead>
+                <TableHead className="w-32">{t("tags.workCount")}</TableHead>
+                <TableHead className="w-40 text-right">{t("tags.actions")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {collections.map((collection) => (
+                <TableRow key={collection.id}>
+                  <TableCell>
+                    <button
+                      type="button"
+                      className="flex max-w-full items-center gap-2 text-left font-medium text-foreground hover:text-primary"
+                      onClick={() => navigate(`/collections/${collection.id}/works`)}
+                    >
+                      <FolderOpen className="h-4 w-4 shrink-0 text-muted-foreground" />
+                      <span className="truncate">{collection.name}</span>
+                    </button>
+                  </TableCell>
+                  <TableCell className="max-w-md whitespace-normal">
+                    <p className="line-clamp-2 text-sm leading-5 text-muted-foreground">
+                      {collection.description || t("common.noDescription")}
+                    </p>
+                  </TableCell>
+                  <TableCell>
+                    <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+                      <ImageIcon className="h-3.5 w-3.5" />
+                      {t("collections.workCount", { count: collection.work_count })}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex justify-end gap-1">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        aria-label={t("collections.viewWorks")}
+                        title={t("collections.viewWorks")}
+                        onClick={() => navigate(`/collections/${collection.id}/works`)}
+                      >
+                        <Eye className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        aria-label={t("collections.editCollection")}
+                        title={t("collections.editCollection")}
+                        onClick={() => openEditor("edit", collection)}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-destructive hover:text-destructive"
+                        aria-label={t("collections.deleteCollection")}
+                        title={t("collections.deleteCollection")}
+                        onClick={() => setDeleteTarget(collection)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      <Dialog
+        open={editorMode !== null}
+        onOpenChange={(open) => {
+          if (!open) closeEditor();
+        }}
+      >
         <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("collections.create")}</DialogTitle>
-            <DialogDescription>
-              {t("collections.fields.descriptionPlaceholder")}
-            </DialogDescription>
-          </DialogHeader>
-
-          {formError && (
-            <div className="text-sm text-destructive">{formError}</div>
-          )}
-
-          <div className="space-y-2">
-            <Label htmlFor="collection-name">
-              {t("collections.fields.name")}
-            </Label>
-            <Input
-              id="collection-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              maxLength={100}
-              placeholder={t("collections.fields.namePlaceholder")}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="collection-desc">
-              {t("collections.fields.description")}
-            </Label>
-            <Textarea
-              id="collection-desc"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              rows={4}
-              placeholder={t("collections.fields.descriptionPlaceholder")}
-            />
-          </div>
-
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setCreateOpen(false)}
-              disabled={creating}
-            >
-              {t("common.cancel")}
-            </Button>
-            <Button onClick={handleCreate} disabled={creating}>
-              {creating ? t("common.creating") : t("common.create")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("collections.edit")}</DialogTitle>
-            <DialogDescription>
-              {t("collections.fields.descriptionPlaceholder")}
-            </DialogDescription>
-          </DialogHeader>
-
-          {editError && (
-            <div className="text-sm text-destructive">{editError}</div>
-          )}
-
-          <div className="space-y-2">
-            <Label htmlFor="collection-edit-name">
-              {t("collections.fields.name")}
-            </Label>
-            <Input
-              id="collection-edit-name"
-              value={editName}
-              onChange={(e) => setEditName(e.target.value)}
-              maxLength={100}
-              placeholder={t("collections.fields.namePlaceholder")}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="collection-edit-desc">
-              {t("collections.fields.description")}
-            </Label>
-            <Textarea
-              id="collection-edit-desc"
-              value={editDescription}
-              onChange={(e) => setEditDescription(e.target.value)}
-              rows={4}
-              placeholder={t("collections.fields.descriptionPlaceholder")}
-            />
-          </div>
-
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setEditOpen(false)}
-              disabled={updating}
-            >
-              {t("common.cancel")}
-            </Button>
-            <Button onClick={handleUpdate} disabled={updating}>
-              {updating ? t("common.saving") : t("common.save")}
-            </Button>
-          </DialogFooter>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleSave();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>
+                {t(editorMode === "edit" ? "collections.edit" : "collections.create")}
+              </DialogTitle>
+              <DialogDescription>
+                {t("collections.fields.descriptionPlaceholder")}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              {formError && <p className="text-sm text-destructive">{formError}</p>}
+              <div className="space-y-2">
+                <Label htmlFor="collection-name">{t("collections.fields.name")}</Label>
+                <Input
+                  id="collection-name"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  maxLength={100}
+                  placeholder={t("collections.fields.namePlaceholder")}
+                  autoFocus
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="collection-description">
+                  {t("collections.fields.description")}
+                </Label>
+                <Textarea
+                  id="collection-description"
+                  value={description}
+                  onChange={(event) => setDescription(event.target.value)}
+                  rows={4}
+                  placeholder={t("collections.fields.descriptionPlaceholder")}
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={closeEditor} disabled={saving}>
+                {t("common.cancel")}
+              </Button>
+              <Button type="submit" disabled={saving}>
+                {saving
+                  ? t(editorMode === "edit" ? "common.saving" : "common.creating")
+                  : t(editorMode === "edit" ? "common.save" : "common.create")}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
 
       <AlertDialog
         open={deleteTarget !== null}
         onOpenChange={(open) => {
-          if (!open && !deleting) {
-            setDeleteTarget(null);
-          }
+          if (!open && !deleting) setDeleteTarget(null);
         }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t("collections.confirmDelete")}
-            </AlertDialogTitle>
+            <AlertDialogTitle>{t("collections.confirmDelete")}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t("collections.deleteDescription", {
-                name: deleteTarget?.name ?? "",
-              })}
+              {t("collections.deleteDescription", { name: deleteTarget?.name ?? "" })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleting}>
-              {t("common.cancel")}
-            </AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} disabled={deleting}>
+            <AlertDialogCancel disabled={deleting}>{t("common.cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deleting}
+              onClick={(event) => {
+                event.preventDefault();
+                void handleDelete();
+              }}
+            >
               {deleting ? t("common.deleting") : t("common.confirmDelete")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </AdminLayout>
+    </div>
   );
 }

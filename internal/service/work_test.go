@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"illust-nest/internal/model"
 	"illust-nest/internal/repository"
+	"io"
 	"testing"
 
 	"github.com/glebarez/sqlite"
@@ -94,5 +95,14 @@ func TestAddImagesContinuesSortOrderAndChecksWork(t *testing.T) {
 	}
 	if _, err := s.AddImages(999999, uploaded); !errors.Is(err, ErrWorkNotFound) {
 		t.Fatalf("missing work should return ErrWorkNotFound, got %v", err)
+	}
+}
+
+func TestIsNoEXIFDecodeError(t *testing.T) {
+	if !isNoEXIFDecodeError(io.EOF) {
+		t.Fatal("JPEG without EXIF segments should return empty metadata")
+	}
+	if isNoEXIFDecodeError(errors.New("storage read failed")) {
+		t.Fatal("unrelated decoding failures must remain errors")
 	}
 }

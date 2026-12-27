@@ -330,7 +330,7 @@ func serveEmbeddedFrontend(c *gin.Context) {
 
 	contentType := getContentType(reqPath)
 	c.Header("Content-Type", contentType)
-	c.Header("Cache-Control", "max-age=31536000")
+	c.Header("Cache-Control", getFrontendCacheControl(reqPath))
 	c.Status(http.StatusOK)
 	c.Writer.Write(content)
 }
@@ -373,6 +373,13 @@ func serveStaticFrontend(c *gin.Context) {
 func isPathDir(sub fs.FS, reqPath string) bool {
 	info, err := fs.Stat(sub, reqPath)
 	return err != nil || info.IsDir()
+}
+
+func getFrontendCacheControl(filePath string) string {
+	if filePath == "index.html" {
+		return "no-cache"
+	}
+	return "max-age=31536000, immutable"
 }
 
 func getContentType(filePath string) string {
