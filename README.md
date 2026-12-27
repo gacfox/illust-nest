@@ -4,6 +4,8 @@ A lightweight, self-hosted single-user illustration and photo gallery management
 
 [中文文档](README.zh-CN.md)
 
+![Screenshot](https://github.com/user-attachments/assets/cd406fed-b973-4a57-b534-e155b718ab86)
+
 ## Core Features
 
 - Designer Workspace: VS Code-inspired activity bar, resource sidebar, multi-work tabs, command palette, and image inspector, with grid/list views, density options, light/dark themes, and workspace restoration
