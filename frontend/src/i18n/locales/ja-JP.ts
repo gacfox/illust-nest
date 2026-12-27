@@ -88,7 +88,13 @@ export const jaJP = {
     description: "収集、キュレーション、カラー分析、フレーム確認を一つの場所で。",
     localWorkspace: "ローカルワークスペース",
   },
+  mobile: {
+    desktopOnlyTitle: "この機能はデスクトップでご利用ください",
+    desktopOnlyDescription: "モバイル版は作品の閲覧・プレビュー・共有に特化しており、インポートや管理操作には対応していません。",
+    backLibrary: "ライブラリに戻る",
+  },
   workspace: {
+    account: "アカウント",
     activityBar: "ワークスペースナビゲーション",
     navigation: "メインナビゲーション",
     resourceSidebar: "リソースエクスプローラー",

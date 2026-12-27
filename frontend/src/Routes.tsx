@@ -14,30 +14,45 @@ import { NotFoundPage } from "@/pages/NotFoundPage";
 import { PublicGalleryGuard } from "@/components/PublicGalleryGuard";
 import { ApiDocsGuard } from "@/components/ApiDocsGuard";
 import { RequireAuth } from "@/components/RequireAuth";
-import { WorkspaceShell } from "@/components/workspace/WorkspaceShell";
-import { PublicShell } from "@/components/PublicShell";
+import { ResponsiveShell, ResponsivePage } from "@/components/responsive/ResponsiveShell";
+import { MobileDesktopAction } from "@/components/mobile/MobileDesktopAction";
 
 const ApiDocsPage = lazy(() => import("@/pages/ApiDocsPage"));
+const MobileLibrary = lazy(() => import("@/components/responsive/ResponsiveLibrary").then((module) => ({ default: module.ResponsiveLibrary })));
+const MobileWorkPreview = lazy(() => import("@/components/mobile/MobileWorkPreview").then((module) => ({ default: module.MobileWorkPreview })));
+const MobileCollectionsPage = lazy(() => import("@/components/mobile/MobileCollectionsPage").then((module) => ({ default: module.MobileCollectionsPage })));
+const MobileCollectionWorksPage = lazy(() => import("@/components/mobile/MobileCollectionWorksPage").then((module) => ({ default: module.MobileCollectionWorksPage })));
+const MobileTagsPage = lazy(() => import("@/components/mobile/MobileTagsPage").then((module) => ({ default: module.MobileTagsPage })));
+const MobileStatisticsPage = lazy(() => import("@/components/mobile/MobileStatisticsPage").then((module) => ({ default: module.MobileStatisticsPage })));
+const MobilePreferencesPage = lazy(() => import("@/components/mobile/MobilePreferencesPage").then((module) => ({ default: module.MobilePreferencesPage })));
+const MobileCreateNotice = lazy(() => import("@/components/responsive/ResponsiveLibrary").then((module) => ({ default: module.MobileCreateNotice })));
+const MobileEditRedirect = lazy(() => import("@/components/responsive/ResponsiveLibrary").then((module) => ({ default: module.MobileEditRedirect })));
+
+function PreviewRoute({ publicMode = false }: { publicMode?: boolean }) {
+  return <ResponsivePage mobile={<MobileWorkPreview publicMode={publicMode} />}>
+    <WorkPreviewPage publicMode={publicMode} />
+  </ResponsivePage>;
+}
 
 export function RoutesView() {
   return <Routes>
     <Route path="/login" element={<LoginPage />} />
-    <Route element={<RequireAuth><WorkspaceShell /></RequireAuth>}>
-      <Route path="/" element={<HomePage />} />
+    <Route element={<RequireAuth><ResponsiveShell /></RequireAuth>}>
+      <Route path="/" element={<ResponsivePage mobile={<MobileLibrary />}><HomePage /></ResponsivePage>} />
       <Route path="/works/new" element={<Navigate to="/works/create" replace />} />
-      <Route path="/works/create" element={<WorkEditPage />} />
-      <Route path="/works/:id/preview" element={<WorkPreviewPage />} />
-      <Route path="/works/:id" element={<WorkEditPage />} />
+      <Route path="/works/create" element={<ResponsivePage mobile={<MobileCreateNotice />}><WorkEditPage /></ResponsivePage>} />
+      <Route path="/works/:id/preview" element={<PreviewRoute />} />
+      <Route path="/works/:id" element={<ResponsivePage mobile={<MobileEditRedirect />}><WorkEditPage /></ResponsivePage>} />
       <Route path="/works/export" element={<Navigate to="/settings" replace />} />
-      <Route path="/collections" element={<CollectionsPage />} />
-      <Route path="/collections/:id/works" element={<CollectionWorksPage />} />
-      <Route path="/tags" element={<TagsPage />} />
-      <Route path="/statistics" element={<StatisticsPage />} />
-      <Route path="/settings" element={<SettingsPage />} />
+      <Route path="/collections" element={<ResponsivePage mobile={<MobileCollectionsPage />}><CollectionsPage /></ResponsivePage>} />
+      <Route path="/collections/:id/works" element={<ResponsivePage mobile={<MobileCollectionWorksPage />}><CollectionWorksPage /></ResponsivePage>} />
+      <Route path="/tags" element={<ResponsivePage mobile={<MobileTagsPage />}><TagsPage /></ResponsivePage>} />
+      <Route path="/statistics" element={<ResponsivePage mobile={<MobileStatisticsPage />}><StatisticsPage /></ResponsivePage>} />
+      <Route path="/settings" element={<ResponsivePage mobile={<MobilePreferencesPage />}><SettingsPage /></ResponsivePage>} />
     </Route>
-    <Route path="/public/works" element={<PublicGalleryGuard><PublicShell><PublicWorksPage /></PublicShell></PublicGalleryGuard>} />
-    <Route path="/public/works/:id/preview" element={<PublicGalleryGuard><PublicShell><WorkPreviewPage publicMode /></PublicShell></PublicGalleryGuard>} />
-    <Route path="/api-docs" element={<RequireAuth><ApiDocsGuard><Suspense fallback={null}><ApiDocsPage /></Suspense></ApiDocsGuard></RequireAuth>} />
+    <Route path="/public/works" element={<PublicGalleryGuard><ResponsiveShell publicMode><ResponsivePage mobile={<MobileLibrary publicMode />}><PublicWorksPage /></ResponsivePage></ResponsiveShell></PublicGalleryGuard>} />
+    <Route path="/public/works/:id/preview" element={<PublicGalleryGuard><ResponsiveShell publicMode><PreviewRoute publicMode /></ResponsiveShell></PublicGalleryGuard>} />
+    <Route path="/api-docs" element={<RequireAuth><ApiDocsGuard><ResponsivePage mobile={<MobileDesktopAction />}><Suspense fallback={null}><ApiDocsPage /></Suspense></ResponsivePage></ApiDocsGuard></RequireAuth>} />
     <Route path="*" element={<NotFoundPage />} />
   </Routes>;
 }

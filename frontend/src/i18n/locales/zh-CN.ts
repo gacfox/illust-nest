@@ -88,7 +88,13 @@ export const zhCN = {
     description: "收藏、策展、取色与逐帧分析，让每一张作品都触手可及。",
     localWorkspace: "本地工作区",
   },
+  mobile: {
+    desktopOnlyTitle: "请在桌面端使用此功能",
+    desktopOnlyDescription: "移动端目前专注于作品浏览、预览和分享，不提供导入或管理操作。",
+    backLibrary: "返回图库",
+  },
   workspace: {
+    account: "我的",
     activityBar: "工作区导航",
     navigation: "主要导航",
     resourceSidebar: "资源管理器",

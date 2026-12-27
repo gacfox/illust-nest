@@ -28,7 +28,7 @@ A lightweight, self-hosted single-user illustration and photo gallery management
   - Public image direct links (for external embedding), usable as image hosting
 - Work Export:
   - Download all images as ZIP with Excel index file
-- Desktop-first Workspace: The management workspace is designed for desktop use; the public gallery remains separate, with a reduced mobile browsing experience planned independently
+- Desktop Workspace & Mobile Browsing: Full workspace on desktop, with an adaptive read-only experience on phones and tablets covering public and authenticated content, filters, collections, tags, image preview, color tools, and frame navigation; mobile import and management actions are not included
 - Light / Dark / System theme switching
 
 ## Tech Stack

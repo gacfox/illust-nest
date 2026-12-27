@@ -88,7 +88,13 @@ export const enUS = {
     description: "A focused place to collect, curate, inspect colors, and explore every frame.",
     localWorkspace: "Local workspace",
   },
+  mobile: {
+    desktopOnlyTitle: "Use this feature on desktop",
+    desktopOnlyDescription: "The mobile experience is focused on browsing, previewing, and sharing works. Import and management actions are not available.",
+    backLibrary: "Back to library",
+  },
   workspace: {
+    account: "Account",
     activityBar: "Workspace navigation",
     navigation: "Primary navigation",
     resourceSidebar: "Resource explorer",

@@ -88,7 +88,13 @@ export const zhTW = {
     description: "收藏、策展、取色與逐幀分析，讓每一張作品都觸手可及。",
     localWorkspace: "本地工作區",
   },
+  mobile: {
+    desktopOnlyTitle: "請在桌面端使用此功能",
+    desktopOnlyDescription: "移動端目前專注於作品瀏覽、預覽和分享，不提供匯入或管理操作。",
+    backLibrary: "返回圖庫",
+  },
   workspace: {
+    account: "我的",
     activityBar: "工作區導覽",
     navigation: "主要導覽",
     resourceSidebar: "資源管理器",
